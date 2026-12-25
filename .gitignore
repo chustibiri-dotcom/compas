@@ -1,0 +1,13 @@
+# Claves y datos privados
+.env
+.env.*
+*.pem
+*.key
+
+# Copias de la app: llevan tu voz, y lo hecho con IA no se puede repartir
+*.compas
+
+# Paquetes y archivos del sistema
+node_modules/
+*.zip
+.DS_Store

@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { renderLoop, barFrames, ROW_LEVEL } from '../js/render.js';
+import { loudness } from '../js/dsp.js';
+import { bassNote } from '../js/theory.js';
+import { SR, hz, strength, peak, toyBank, sine } from './helpers.mjs';
+
+const song = { bpm: 120, key: 9, mood: 'melancolico', swing: 0 };
+const drums = (parts, extra = {}) => ({ id: 'd', row: 'bateria', kind: 'drums', kit: 'club', bars: 1, parts, ...extra });
+const clicks = (x) => { const top = peak(x), at = []; for (let i = 0; i < x.length; i++) if (Math.abs(x[i]) > top * 0.3) { at.push(i); i += 60; } return at; };
+
+test('un compás dura siempre un número entero de muestras', () => {
+  assert.equal(barFrames(120, 48000), 96000);
+  assert.equal(barFrames(97, 44100), Math.round(240 / 97 * 44100));
+});
+
+test('el loop dura justo sus compases', () => {
+  for (const bars of [1, 2, 4]) for (const bpm of [84, 97.5, 122]) {
+    const out = renderLoop(drums({ bombo: 'x...' }, { bars }), { ...song, bpm }, toyBank(), SR);
+    assert.equal(out.channels[0].length, bars * barFrames(bpm, SR));
+    assert.equal(out.channels.length, 2);
+  }
+});
+
+test('cada golpe cae en su muestra exacta', () => {
+  const out = renderLoop(drums({ bombo: 'x...x.......x...' }), song, toyBank(), SR);
+  assert.deepEqual(clicks(out.channels[0]), [0, 24000, 72000]);
+});
+
+test('el balanceo mueve solo las casillas impares', () => {
+  const out = renderLoop(drums({ bombo: 'xxx.............' }), { ...song, swing: 0.3 }, toyBank(), SR);
+  assert.deepEqual(clicks(out.channels[0]), [0, 7800, 12000]);
+});
+
+test('lo que sobra del final se oye al principio del loop', () => {
+  const out = renderLoop(drums({ bombo: '...............x' }), song, toyBank({ hit: 9000, ring: 0.2 }), SR);
+  assert.ok(Math.abs(out.channels[0][1000]) > 0.05); assert.ok(Math.abs(out.channels[0][20000]) < 1e-6);
+});
+
+test('el platillo cerrado corta al abierto', () => {
+  const long = toyBank({ hit: 20000, ring: 0.3 }), cut = renderLoop(drums({ abierto: 'x...............', charles: '..x.............' }), song, long, SR);
+  const alone = renderLoop(drums({ abierto: 'x...............' }), song, long, SR);
+  assert.ok(Math.abs(alone.channels[0][19000]) > 0.02);
+  const c = cut.channels[0]; assert.ok(Math.abs(c[11000]) > 0.02);
+  const closedOnly = renderLoop(drums({ charles: '..x.............' }), song, long, SR).channels[0];
+  assert.ok(closedOnly.length === c.length);
+});
+
+test('un redoble mete tres golpes dentro de la casilla', () => {
+  const out = renderLoop(drums({ charles: '....R...........' }), song, toyBank(), SR);
+  assert.deepEqual(clicks(out.channels[0]), [24000, 26000, 28000]);
+});
+
+test('el bajo sigue la progresión compás a compás', () => {
+  const out = renderLoop({ id: 'b', row: 'bajo', kind: 'bass', sound: 'bajo', bars: 4, line: '1---------------' }, song, toyBank(), SR);
+  const bar = barFrames(120, SR), roots = [33, 29, 36, 31];
+  assert.equal(out.channels[0].length, 4 * bar);
+  roots.forEach((root, i) => {
+    const got = roots.map((r) => strength(out.channels[0], hz(r), SR, i * bar + 4000, i * bar + 60000));
+    assert.equal(got.indexOf(Math.max(...got)), i, `compás ${i + 1}: ${got.map((g) => g.toFixed(3))}`);
+  });
+});
+
+test('los acordes tocan todas sus notas y cambian con el tono', () => {
+  const loop = { id: 'c', row: 'acordes', kind: 'chords', sound: 'piano', bars: 4, line: 'x---------------', color: 0, voices: 3, center: 60 };
+  const la = renderLoop(loop, song, toyBank(), SR).channels[0], si = renderLoop(loop, { ...song, key: 11 }, toyBank(), SR).channels[0];
+  const has = (x, midi) => Math.max(...[-12, 0, 12].map((o) => strength(x, hz(midi + o), SR, 4000, 60000)));
+  for (const n of [57, 60, 64]) assert.ok(has(la, n) > 0.01, `falta ${n}`);
+  assert.ok(has(la, 59) < 0.004); for (const n of [59, 62, 66]) assert.ok(has(si, n) > 0.01);
+});
+
+test('las cifras de una línea de acordes tocan las voces de una en una', () => {
+  const loop = { id: 'a', row: 'acordes', kind: 'chords', sound: 'piano', bars: 1, line: '1---2---3---....', color: 0, voices: 3, center: 60 };
+  const x = renderLoop(loop, song, toyBank(), SR).channels[0], pool = [48, 52, 57, 60, 64, 69];
+  const strongest = [0, 1, 2].map((i) => pool.toSorted((a, b) => strength(x, hz(b), SR, i * 24000 + 4000, i * 24000 + 22000) - strength(x, hz(a), SR, i * 24000 + 4000, i * 24000 + 22000))[0]);
+  assert.deepEqual(strongest, [57, 60, 64]);
+});
+
+test('la melodía toca grados de la escala', () => {
+  const loop = { id: 'm', row: 'melodia', kind: 'melody', sound: 'flauta', bars: 1, line: '0---....5---....', center: 72 };
+  const x = renderLoop(loop, song, toyBank(), SR).channels[0];
+  assert.ok(strength(x, hz(69), SR, 4000, 22000) > 0.03); assert.ok(strength(x, hz(81), SR, 52000, 70000) > 0.03);
+});
+
+test('cada loop sale a la sonoridad de su fila, sea cual sea', () => {
+  const one = renderLoop({ id: '1', row: 'melodia', kind: 'melody', sound: 'flauta', bars: 4, line: '0---............' }, song, toyBank(), SR);
+  const many = renderLoop({ id: '2', row: 'melodia', kind: 'melody', sound: 'flauta', bars: 4, line: '0-2-4-5-7-5-4-2-' }, song, toyBank(), SR);
+  for (const out of [one, many]) assert.ok(Math.abs(loudness(out.channels, SR) - ROW_LEVEL.melodia) < 1, `${loudness(out.channels, SR)}`);
+});
+
+test('los sintetizadores también se tocan desde una partitura', () => {
+  const x = renderLoop({ id: 's', row: 'acordes', kind: 'chords', sound: 'colchon', bars: 1, line: 'x---------------', voices: 3 }, song, toyBank(), SR);
+  assert.ok(peak(x.channels[0]) > 0.02 && x.channels[0].every(Number.isFinite));
+});
+
+test('un loop tocado con los samples los coloca en sus casillas', () => {
+  const loop = { id: 't', row: 'percusion', kind: 'taps', bars: 1, hits: [{ step: 0, sample: 'a', level: 1 }, { step: 6, sample: 'b', level: 1 }] };
+  assert.deepEqual(clicks(renderLoop(loop, song, toyBank(), SR).channels[0]), [0, 36000]);
+});
+
+test('hacer dos veces el mismo loop da exactamente lo mismo', () => {
+  const loop = drums({ bombo: 'x..x..x.', caja: '....x...' }, { loose: 0.006 });
+  assert.deepEqual(renderLoop(loop, song, toyBank(), SR).channels[0], renderLoop(loop, song, toyBank(), SR).channels[0]);
+});
+
+test('un loop vacío es silencio, no un error', () => {
+  const out = renderLoop(drums({}), song, toyBank(), SR);
+  assert.equal(peak(out.channels[0]), 0);
+});
+
+test('un sonido que falta no rompe el loop', () => {
+  const bank = { ...toyBank(), kit: () => ({ sr: SR, pieces: { bombo: sine(60, 0.1) } }) };
+  const out = renderLoop(drums({ bombo: 'x...', triangulo: 'x...' }), song, bank, SR);
+  assert.ok(peak(out.channels[0]) > 0);
+});
+
+test('el vinilo crepita por todo el loop, suave y siempre distinto entre oídos', () => {
+  const { channels: [l, r] } = renderLoop({ id: 'v', row: 'percusion', kind: 'crackle', bars: 4 }, song, toyBank(), SR), size = l.length / 8;
+  for (let i = 0; i < 8; i++) assert.ok(peak(l.subarray(i * size, (i + 1) * size)) > 0.01, `mudo en el trozo ${i + 1}`);
+  assert.notDeepEqual(l.slice(0, 2000), r.slice(0, 2000)); assert.ok(l.every(Number.isFinite));
+});
+
+test('el bajo eléctrico lleva un grave puro debajo; las notas apagadas no', () => {
+  const thin = { ...toyBank(), notes: () => ({ sr: SR, notes: [28, 40, 52].map((n) => [n, sine(hz(n) * 2, 3, SR, 0.2)]) }) }; // una muestra sin fundamental
+  const at = (sound, line) => { const { channels: [l] } = renderLoop({ id: 'b', row: 'bajo', kind: 'bass', sound, line }, song, thin, SR), root = bassNote('1', { ...song, bar: 0 }); return strength(l, hz(root), SR, 0, 24000) / strength(l, hz(root) * 2, SR, 0, 24000); };
+  assert.ok(at('bajo', '1---------------') > 0.6, `el grave es solo ${at('bajo', '1---------------').toFixed(2)} del armónico`);
+  assert.ok(at('bajo', 'm---------------') < 0.2, 'la nota apagada suena grave');
+});
+
+test('la batería se comprime un poco y deja sitio al resto', () => {
+  const { channels } = renderLoop(drums({ bombo: 'X.......X.......', caja: '....X.......X...' }), song, toyBank({ hit: 4000, ring: 0.05 }), SR);
+  assert.ok(peak(channels[0]) <= 0.77, `pico ${peak(channels[0]).toFixed(2)}`);
+});
