@@ -15,7 +15,7 @@ const KINDS = [['loop', 'Loop'], ['sample', 'Sample'], ['frase', 'Frase'], ['bas
 const ASK = { loop: '¿Qué quieres oír?', sample: '¿Qué sonido quieres?', frase: '¿Qué tiene que decir?', base: '¿Cómo es la base?' };
 const TIME = { loop: 'Tarda unos 15 segundos.', base: 'Suele tardar entre 3 y 5 minutos. Puedes seguir tocando.' }, WAIT = 'Suena en cuanto llegue, en unos segundos.';
 const LENGTHS = { sample: [1, 2, 4, 8], base: [60, 90, 120] }, IN_WORDS = { 60: '1 min', 90: '1 min y medio', 120: '2 min' };
-const draft = { loop: '', sample: '', frase: '', base: '' };
+const drafts = { loop: '', sample: '', frase: '', base: '' }; // lo que se estaba escribiendo, por si se cierra sin crear
 
 /**
  * `slot`: si es para un pad. `row`: si es para una fila concreta; sin ella, la elige la IA.
@@ -23,7 +23,7 @@ const draft = { loop: '', sample: '', frase: '', base: '' };
  */
 export function createView(app, { row, column, slot, again: made, sheet }) {
   const { settings, ai, maker } = app, pad = slot !== undefined; let kind = made?.kind ?? (pad ? 'sample' : row === 'voz' ? 'frase' : 'loop'), place = row === 'voz' ? 'voz' : 'pad', seconds = { [made?.kind]: made?.seconds }, cost = null, asking = 0, alive = true, creating = false, versions = null, phrase = null;
-  if (made) draft[kind] = made.text;
+  const draft = made ? { loop: '', sample: '', frase: '', base: '', [kind]: made.text } : drafts;
   const el = h('div', { class: 'field', style: 'gap:18px' }), button = h('button', { type: 'button', class: 'key gold', onclick: make }), done = h('button', { type: 'button', class: 'key cream', onclick: () => sheet.close() }, 'Listo');
 
   function askKey() {
@@ -46,8 +46,8 @@ export function createView(app, { row, column, slot, again: made, sheet }) {
   function compose() {
     const song = app.song(), english = () => phrase?.language === 'en', characters = () => (kind === 'frase' ? area.value.trim().length || 1 : null), ideas = h('div', { class: 'scroll', role: 'group', 'aria-label': 'Ideas' }), hint = h('p', { class: 'hint' }, 'Escríbela en español o en inglés: la dirá en inglés.');
     phrase = kind === 'frase' ? phraseFields(app, { made: made?.kind === 'frase' ? made : null, onlanguage: () => { speak(); list.reload().then(quote); }, onchange: () => { quote(); } }) : null;
-    const area = h('textarea', { id: 'prompt', rows: 2, maxlength: kind === 'frase' ? 280 : 400, enterkeyhint: 'done', value: draft[kind], oninput: () => write(area.value) });
-    function write(text) { draft[kind] = text; if (area.value !== text) area.value = text; paint(); if (phrase) { phrase.listen(text); quote(); } }
+    const area = h('textarea', { id: 'prompt', rows: 2, maxlength: kind === 'frase' ? 280 : 400, enterkeyhint: 'done', value: draft[kind], oninput: () => write(area.value) }), wipe = h('button', { type: 'button', class: 'wipe', 'aria-label': 'Borrar lo escrito', hidden: !draft[kind], onclick: () => { write(''); area.focus(); } }, glyph('close'));
+    function write(text) { draft[kind] = text; if (area.value !== text) area.value = text; wipe.hidden = !text; paint(); if (phrase) { phrase.listen(text); quote(); } }
     function speak() { const all = ideasFor(kind, phrase?.language); area.placeholder = all[0]; hint.hidden = !english(); ideas.replaceChildren(...all.map((idea) => h('button', { type: 'button', class: 'chip', onclick: () => write(idea) }, idea))); ideas.scrollLeft = 0; }
 
     const price = (model) => ai.price({ kind, text: area.value, seconds: seconds[kind], song, model, ...phrase?.order() }).catch(() => null);
@@ -64,7 +64,7 @@ export function createView(app, { row, column, slot, again: made, sheet }) {
     const list = modelList(app, kind, { language: () => phrase?.language, price, guess: (m) => estimate(m, { seconds: secondsFor(kind, m, { asked: seconds[kind], bpm: song.bpm }), characters: characters() }), onready: (m) => { fit(m); quote(); }, onpick: (m) => { fit(m); quote(); } });
 
     const parts = [pick(pad ? [['sample', 'Un sonido'], ['frase', 'Una frase']] : KINDS, kind, (v) => { settle(); kind = v; compose(); }, { 'aria-label': 'Qué crear' })];
-    parts.push(h('div', { class: 'field' }, h('div', { class: 'line' }, h('label', { class: 'grow', for: 'prompt' }, ASK[kind]), phrase?.languages), area, hint, ideas));
+    parts.push(h('div', { class: 'field' }, h('div', { class: 'line' }, h('label', { class: 'grow', for: 'prompt' }, ASK[kind]), phrase?.languages), h('div', { class: 'typing' }, area, wipe), hint, ideas));
     if (kind === 'loop') {
       const auto = h('button', { type: 'button', class: 'chip', onclick: () => { row = undefined; rows.set(null); press(auto, true); } }, 'Que lo decida la IA'), rows = rowPicker(row ?? null, (v) => { if (v !== row) column = undefined; row = v; press(auto, false); }); press(auto, !row);
       parts.push(h('div', { class: 'field' }, h('div', { class: 'line' }, h('h3', { class: 'grow' }, '¿En qué fila?'), auto), rows), h('p', { class: 'hint' }, `Sale a ${song.bpm} de tempo y en ${keyLabel(song.key, song.mood)}, para que pegue con lo demás. Dura 4 compases.`));

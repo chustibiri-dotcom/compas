@@ -255,6 +255,18 @@ test('de lo hecho con IA se puede pedir otra versión, con todo como estaba', IP
   await page.tap('dialog .key.gold'); await version(page, 1); const { prompt: _a, ...first } = voiced(log)[0], { prompt: _b, ...second } = voiced(log)[1]; assert.deepEqual(first, second); await versions(page).first().tap(); assert.equal((await saved(page)).sounds.length, 2, 'la de antes sigue ahí'); await page.keyboard.press('Escape'); await closed(page); assert.equal(await page.evaluate(() => localStorage.getItem('compas.language')), '"es"', 'los gustos no cambian por repetir una');
 }, { keys: { venice: 'buena' } });
 
+test('lo escrito se borra con un toque, para escribir otra cosa', IPHONE, async (page) => {
+  await padAi(page, 5, 'frase'); const wipe = page.locator('[aria-label="Borrar lo escrito"]'); assert.equal(await wipe.isVisible(), false, 'no hay nada que borrar'); await page.locator('dialog [aria-label=Ideas] .chip').first().tap(); assert.ok(await page.inputValue('#prompt')); await wipe.tap();
+  assert.equal(await page.inputValue('#prompt'), ''); assert.equal(await page.isDisabled('dialog .key.gold'), true); assert.equal(await page.evaluate(() => document.activeElement.id), 'prompt'); assert.equal(await wipe.isVisible(), false);
+}, { keys: { venice: 'buena' } });
+
+test('mirar «otra versión» y cerrar sin crearla no cambia lo que se estaba escribiendo', IPHONE, async (page) => {
+  await padAi(page, 5, 'frase'); await page.fill('#prompt', '¡Manos arriba!'); await chip(page, 'Cómo lo dice', 'Gritando').tap(); await page.tap('dialog .key.gold'); await version(page, 1); await page.keyboard.press('Escape'); await closed(page);
+  await padAi(page, 6, 'frase'); await page.fill('#prompt', 'a medio escribir'); await chip(page, 'Cómo lo dice', 'Susurrando').tap(); await page.fill('#how', 'muy lento'); await page.keyboard.press('Escape'); await closed(page);
+  await hold(page, '[data-slot="5"]'); await page.waitForSelector('dialog'); await page.locator('dialog .chip', { hasText: 'Otra versión' }).tap(); await page.waitForSelector('dialog .models button', { state: 'attached' }); assert.equal(await page.inputValue('#prompt'), '¡Manos arriba!'); await page.keyboard.press('Escape'); await closed(page);
+  await padAi(page, 6, 'frase'); assert.equal(await page.inputValue('#prompt'), 'a medio escribir'); assert.equal(await page.inputValue('#how'), 'muy lento'); assert.equal(await chip(page, 'Cómo lo dice', 'Susurrando').getAttribute('aria-pressed'), 'true');
+}, { keys: { venice: 'buena' } });
+
 test('de un loop hecho con IA también: va a otro cuadro y el primero se queda', IPHONE, async (page, { log }) => {
   await page.tap(cell(3, 5)); await page.tap('dialog [data-value=ia]'); await page.fill('#prompt', 'piano triste'); await page.tap('dialog .key.gold'); await closed(page); await said(page, /ya está en Acordes/); await hold(page, cell(3, 5)); await page.waitForSelector('dialog'); await page.locator('dialog .chip', { hasText: 'Otra versión' }).tap(); await page.waitForSelector('#prompt'); assert.equal(await page.inputValue('#prompt'), 'piano triste'); assert.equal(await page.getAttribute('dialog .rows [data-row=acordes]', 'aria-pressed'), 'true');
   await page.tap('dialog .key.gold'); await closed(page); await page.waitForSelector(`${cell(3, 4)}:not(.making):not(.empty)`, { timeout: 12000 }); assert.match(await text(page, cell(3, 5)), /Piano triste/); assert.equal(log.filter((l) => l === '/audio/queue').length, 2);
@@ -319,6 +331,14 @@ for (const kind of ['loop', 'sample', 'frase', 'base']) test(`la lista de modelo
     await page.setViewportSize({ width, height }); await openAi(page, kind); await page.waitForTimeout(300); if (height > 700 && kind !== 'frase') all.push(...await page.evaluate(() => (document.querySelector('dialog summary').getBoundingClientRect().bottom > document.querySelector('dialog .foot').getBoundingClientRect().top + 1 ? [`${innerWidth}: hay que bajar para ver el modelo`] : [])));
     await page.tap('dialog summary'); await page.waitForTimeout(120); all.push(...(await page.evaluate(faults, [])).map((b) => `${width}×${height}: ${b}`), ...await page.evaluate(() => { const s = document.querySelector('dialog summary').getBoundingClientRect(), top = document.querySelector('dialog .body').getBoundingClientRect().top; return s.top < top - 1 || s.top > innerHeight - 150 ? [`${innerWidth}×${innerHeight}: al abrir la lista no se ve su principio`] : []; }));
     await page.keyboard.press('Escape'); await closed(page);
+  }
+  assert.equal(all.length, 0, `\n${all.join('\n')}`);
+}, { keys: { venice: 'buena' } });
+
+test('con versiones ya creadas, los botones de abajo caben y queda sitio para la hoja en cualquier pantalla', IPHONE, async (page) => {
+  const all = []; await padAi(page, 5, 'frase'); await page.tap('dialog [aria-label=Idioma] [data-value=en]'); await page.fill('#prompt', 'Que no pare la fiesta esta noche'); await page.tap('dialog .key.gold'); await version(page, 1); await page.locator('dialog .foot .key', { hasText: 'Otra versión' }).tap(); await version(page, 2); await costs(page, /menos de 1 céntimo/);
+  for (const [width, height] of [[320, 568], [375, 667], [390, 763], [430, 880], [667, 375], [844, 390], [932, 430], [744, 1133], [1180, 820]]) {
+    await page.setViewportSize({ width, height }); await page.waitForTimeout(120); all.push(...(await page.evaluate(faults, [])).map((b) => `${width}×${height}: ${b}`), ...await page.evaluate(() => { const room = document.querySelector('dialog .body').clientHeight; return room < 150 ? [`${innerWidth}×${innerHeight}: no queda sitio para la hoja: ${room}`] : []; }));
   }
   assert.equal(all.length, 0, `\n${all.join('\n')}`);
 }, { keys: { venice: 'buena' } });

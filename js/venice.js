@@ -37,6 +37,15 @@ export function shortName(text) {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+const LOOSE = /( (que|de|del|la|el|los|las|un|una|y|o|en|con|a|al|no|se|por|para|es|soy|su|mi|tu|me|te|lo|le|cada|como|si|the|an?|of|to|in|on|and|or|is|are|with|for|my|your|that))+$/i;
+/** Una frase se llama como lo que dice: entera si cabe, y si no, hasta la última pausa que quepa. */
+export function lineName(say) {
+  const parts = String(say).replace(/["«»“”()]+/g, ' ').split(/[¡!¿?.…,;:]+/).map((part) => part.trim().replace(/\s+/g, ' ')).filter(Boolean), whole = parts.join(' ');
+  const fit = (list) => { let name = ''; for (const x of list) { const next = name ? `${name} ${x}` : x; if (next.length > NAME_LENGTH) break; name = next; } return name; };
+  let name = fit(parts); if (name.length < 10 && name !== whole) name = fit(whole.split(' ')).replace(LOOSE, '');
+  name ||= whole.slice(0, NAME_LENGTH) || 'Frase'; return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 // Las familias que mejor preparan estas descripciones, y en menos de 2 segundos.
 const PLANNERS = [/deepseek.*flash/i, /gemma/i];
 const UNFILTERED = /uncensored|unrestricted|heretic|role-?play/i;

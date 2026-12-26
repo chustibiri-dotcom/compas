@@ -5,6 +5,7 @@ import { suggestIcon, isIcon, ICONS } from './icons.js';
 import { ROWS } from './loops/index.js';
 import { MOODS } from './theory.js';
 import { rootOf } from './songs.js';
+import { lineName } from './venice.js';
 import { BARS, modelsFor, chooseModel, loopSize, secondsFor, estimate } from './models.js';
 import { delivery, isEnglish, readHow, tells, voiceIn, waysFor } from './voices.js';
 
@@ -13,7 +14,7 @@ const ONLY = {
   bateria: 'drums only, no melody, no bass, no vocals', percusion: 'percussion only, no kick drum, no melody, no vocals', bajo: 'bass only, no drums, no other instruments',
   acordes: 'one instrument playing chords, no drums, no bass, no vocals', melodia: 'one instrument playing the melody, no drums, no bass, no vocals', voz: 'vocals only, a cappella, no instruments, no drums',
 };
-const TONELESS = ['bateria', 'percusion'], LIMIT = 450;
+const TONELESS = ['bateria', 'percusion'], LIMIT = 450, KINDS = ['loop', 'sample', 'frase', 'base'], TRIES = 3; // veces que se pide la lista de modelos si llega incompleta
 
 const IDEAS = {
   loop: ['Piano triste', 'Batería seca y lenta', 'Guitarra flamenca', 'Flauta misteriosa', 'Bajo funky', 'Congas y bongós', 'Trompeta de jazz', 'Coro de iglesia'],
@@ -60,12 +61,12 @@ const written = (x) => (typeof x === 'string' && x.trim() ? x.trim() : null);
 
 const tidy = (name, fallback) => { const words = String(name || fallback).replace(/["«»“”¡!¿?.,;:]+/g, ' ').trim().split(/\s+/); let out = ''; for (const w of words) { const next = out ? `${out} ${w}` : w; if (next.length > 24) break; out = next; } out ||= words[0].slice(0, 24) || 'Sonido'; return out.charAt(0).toUpperCase() + out.slice(1); };
 
-export function createAi({ venice }) {
+export function createAi({ venice, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   let list;
-  /** La lista de Venice. Solo se guarda si ha llegado bien. */
+  /** La lista de Venice. Alguna vez llega a medias: se pregunta otra vez, y solo se recuerda si está completa. */
   function load() {
-    list ??= venice.models().then((all) => { if (!all?.length) throw new Error('Venice no ha dado su lista de modelos. Prueba otra vez.'); return all; }).catch((error) => { list = undefined; throw error; });
-    return list;
+    const ask = async () => { for (let attempt = 1; ; attempt++) { const all = await venice.models() ?? []; if (KINDS.every((kind) => modelsFor(kind, all).length)) return all; if (attempt === TRIES) throw new Error('Venice no ha dado su lista de modelos. Prueba otra vez.'); await wait(800); } };
+    list ??= ask().catch((error) => { list = undefined; throw error; }); return list;
   }
   /** El modelo que se va a usar. Sin lista vale el de siempre, salvo que se haya elegido otro: entonces se dice, y no se gasta en uno que no se ha pedido. */
   async function find(kind, id, language) {
@@ -108,7 +109,7 @@ export function createAi({ venice }) {
    */
   async function phrase({ text: typed, language = 'es', how = '', accent = null, voice: wanted, row, model }) {
     const m = await find('frase', model, language), text = typed.trim(), voice = voiceIn(m, language, wanted), { way } = readHow(how), { say, told } = await rehearse(m, { text, language, how });
-    const body = { model: m.id, ...(voice && { voice }), ...delivery(m, { say, language, way, accent, told }) }, made = { kind: 'frase', text, language, how, accent, voice }, sung = way === 'canto' && waysFor(m).some(([id]) => id === way), name = tidy(say);
+    const body = { model: m.id, ...(voice && { voice }), ...delivery(m, { say, language, way, accent, told }) }, made = { kind: 'frase', text, language, how, accent, voice }, sung = way === 'canto' && waysFor(m).some(([id]) => id === way), name = lineName(say);
     const thing = row === 'voz' ? { loop: { kind: 'voice', row, name, effect: sung ? 'afinada' : 'normal', source: 'ia', made } } : { sound: { name, icon: 'speaking-head', color: 'p', source: 'ia', made } };
     return { ...(m.now ? { speech: body } : { job: await venice.queue(body) }), said: say, ...thing };
   }

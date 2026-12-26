@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createVenice } from '../js/venice.js';
+import { createVenice, lineName } from '../js/venice.js';
 import { veniceList, voiceList, realModels } from './helpers.mjs';
 
 const json = (body, status = 200) => Response.json(body, { status }), wav = () => new Response(Uint8Array.from([82, 73, 70, 70]), { headers: { 'content-type': 'audio/wav; charset=binary' } });
@@ -41,3 +41,12 @@ test('a un modelo que no contesta no se le espera para siempre', async () => {
 });
 
 test('una respuesta que no es audio no se da por buena', async () => { const { venice } = setup({ '/audio/speech': () => json({ message: 'hola' }) }); await assert.rejects(venice.speak({}), { kind: 'server' }); });
+
+test('una frase se llama como lo que dice: entera, o hasta la última pausa que quepa, sin palabras sueltas al final', () => {
+  const cases = {
+    '¡Que pase el siguiente!': 'Que pase el siguiente', 'Se acabó la fiesta, cada uno a su casa': 'Se acabó la fiesta', '¡Que pase el siguiente, por favor!': 'Que pase el siguiente', 'Gracias, Zaragoza, os quiero mucho': 'Gracias Zaragoza',
+    'Esta noche la ciudad es nuestra': 'Esta noche la ciudad', 'Hola, me llamo Juan y soy el presentador': 'Hola me llamo Juan', "don't let the party stop!": "Don't let the party stop", 'And the winner is... you!': 'And the winner is you', 'Ladies and gentlemen, welcome to the show': 'Ladies and gentlemen',
+    'Supercalifragilisticoespialidoso total': 'Supercalifragilisticoesp', '¡¡!!': 'Frase', '': 'Frase',
+  };
+  for (const [say, name] of Object.entries(cases)) assert.equal(lineName(say), name);
+});

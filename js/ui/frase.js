@@ -2,7 +2,7 @@
 import { LANGUAGES, accentsFor, isEnglish, readHow, voiceIn, voicesFor, waysFor, writeHow } from '../voices.js';
 import { h, pick, press } from './dom.js';
 
-const draft = { way: null, own: '' }, GROUPS = { Mujer: 'Voz de mujer', Hombre: 'Voz de hombre', Otras: 'Otras voces', Voces: 'Voces' };
+const last = { way: null, own: '' }, GROUPS = { Mujer: 'Voz de mujer', Hombre: 'Voz de hombre', Otras: 'Otras voces', Voces: 'Voces' };
 const chip = (name, on, onclick) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(on), onclick }, name);
 /** Si lo elegido queda fuera de la tira, se acerca. */
 const reveal = (strip) => { const on = strip.querySelector('[aria-pressed=true]'); if (on && on.offsetLeft + on.offsetWidth > strip.offsetLeft + strip.clientWidth) strip.scrollLeft = on.offsetLeft - strip.offsetLeft - 40; };
@@ -12,7 +12,7 @@ const reveal = (strip) => { const on = strip.querySelector('[aria-pressed=true]'
  * `made`: con qué se hizo una frase, para pedir otra versión: se empieza como estaba, sin cambiar los gustos guardados.
  */
 export function phraseFields(app, { made, onlanguage, onchange }) {
-  const { settings } = app, el = h('div', { style: 'display:contents' }); let language = made?.language ?? settings.get('language'), touched = Boolean(made), m = null, shown = '', before = made; if (made) Object.assign(draft, readHow(made.how));
+  const { settings } = app, el = h('div', { style: 'display:contents' }), draft = made ? readHow(made.how) : last; let language = made?.language ?? settings.get('language'), touched = Boolean(made), m = null, shown = '', before = made;
   const languages = pick(LANGUAGES, language, (id) => { touched = true; settings.set('language', id); speak(id); }, { 'aria-label': 'Idioma' });
   const voiceKey = () => `${m.id}·${language}`, voice = () => voiceIn(m, language, before?.voice ?? settings.get('voices')[voiceKey()]), accent = () => { const all = accentsFor(m, language), saved = before?.accent ?? settings.get('accents')[language]; return (all.find(([id]) => id === saved) ?? all[0])?.[0] ?? null; };
   function speak(id) { if (id === language) return; language = id; languages.set(id); onlanguage(); }

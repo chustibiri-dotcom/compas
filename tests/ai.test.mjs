@@ -28,7 +28,7 @@ function fake(plan, { fail, models = async () => realModels } = {}) {
     quote: async (body) => { quotes.push(body); return body.character_count ? 0.01 : body.duration_seconds ? body.duration_seconds * 0.0023 : 0.1; }, models,
     queue: async (body) => { orders.push(body); return { model: body.model, queue_id: `q${orders.length}` }; },
   };
-  return { ai: createAi({ venice }), orders, quotes, questions, asked };
+  return { ai: createAi({ venice, wait: async () => {} }), orders, quotes, questions, asked };
 }
 const KINDS = ['loop', 'sample', 'frase', 'base'], idea = { prompt: 'felt piano', row: 'acordes', name: 'Piano', icon: 'piano', seconds: 2 };
 
@@ -123,6 +123,11 @@ test('si Venice no da su lista se usa el modelo de siempre, pero nunca se cambia
   const down = async () => { throw Object.assign(new Error('No hay conexión con Venice.'), { kind: 'network' }); };
   for (const models of [down, async () => [], async () => null]) { const { ai, orders } = fake(idea, { models }); await ai.order({ kind: 'loop', text: 'piano', song }); assert.equal(orders[0].model, 'elevenlabs-sound-effects-v2'); assert.equal(orders[0].loop, true); await ai.order({ kind: 'loop', text: 'piano', model: 'elevenlabs-sound-effects-v2', song }); assert.equal(orders.length, 2); await assert.rejects(ai.order({ kind: 'loop', text: 'piano', model: 'stable-audio-25', song })); assert.equal(orders.length, 2, 'no se cobra nada'); await assert.rejects(ai.models('loop')); }
   let calls = 0; const { ai } = fake(idea, { models: async () => { if (!calls++) throw new Error('x'); return realModels; } }); await assert.rejects(ai.models('loop')); assert.equal((await ai.models('loop'))[1].id, 'sonilo-v1-1-music'); await ai.models('base'); assert.equal(calls, 2, 'cuando llega, se guarda');
+});
+
+test('la lista de Venice llega a veces a medias: se pregunta otra vez, y solo se recuerda si está completa', async () => {
+  const half = realModels.filter((m) => m.now), lists = [[], half, realModels]; let calls = 0; const late = fake(idea, { models: async () => lists[calls++] ?? half }); assert.equal((await late.ai.models('loop'))[0].id, 'elevenlabs-sound-effects-v2'); assert.equal(calls, 3); await late.ai.models('base'); assert.equal(calls, 3, 'la buena sí se recuerda');
+  let more = 0; const never = fake(idea, { models: async () => { more++; return half; } }); await assert.rejects(never.ai.models('sample'), /lista de modelos/); assert.equal(more, 3); await assert.rejects(never.ai.models('sample')); assert.equal(more, 6, 'y la próxima vez se vuelve a intentar');
 });
 
 test('el precio se sabe antes, y hay ideas para empezar', async () => {
