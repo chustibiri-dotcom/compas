@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { guessLoop, guessTempo, guessKey, readTitle } from '../js/analyze.js';
+import { guessLoop, guessTempo, guessPulse, guessKey, readTitle } from '../js/analyze.js';
 import { voicings } from '../js/theory.js';
 import { SR, hz, sine } from './helpers.mjs';
 
@@ -28,6 +28,19 @@ test('adivina el tono', () => {
     const found = guessKey([x], sr), relative = found.minor ? found.key : (found.key + 9) % 12, wanted = mood === 'melancolico' ? key : (key + 9) % 12;
     assert.equal(relative, wanted, `${key} ${mood}: dice ${found.key} ${found.minor ? 'menor' : 'mayor'}`); assert.ok(found.sure > 0.1);
   }
+});
+
+test('si lo que suena cabe en el tono que se pidió, se da por bueno; si no cabe, se corrige', () => {
+  // Lo que se oye, nota a nota, en un piano de verdad pedido en Do menor: por parecido saldría Fa menor.
+  const mix = (levels) => { const x = new Float32Array(22050 * 4); levels.forEach((level, note) => { const s = sine(hz(60 + note), 4, 22050, level * 0.2); for (let i = 0; i < x.length; i++) x[i] += s[i]; }); return x; }, piano = mix([0.81, 0.19, 0.29, 0.17, 0.09, 1, 0.07, 0.6, 0.26, 0.02, 0.34, 0.11]), root = ({ key, minor }) => (key + (minor ? 0 : 9)) % 12;
+  assert.equal(root(guessKey([piano], 22050)), 5, 'sin saber lo que se pidió'); assert.equal(root(guessKey([piano], 22050, 0)), 0);
+  assert.equal(root(guessKey([mix([1, 0, 0, 0, 0.9, 0.6, 0, 0.8, 0, 0.6, 0, 0])], 22050, 0)), 9, 'Do mayor no cabe en Do menor');
+});
+
+test('a una música pedida a un tempo se le cree, salvo que suene claramente a otro', () => {
+  const sr = 22050, near = (a, b, m) => assert.ok(Math.abs(a - b) < 0.6, `${m}: dice ${a.toFixed(1)}`);
+  near(guessPulse([beat(90.4, 6)], sr, 90).bpm, 90.4, 'casi lo pedido'); near(guessPulse([beat(62, 5)], sr, 62).bpm, 62, 'un tema lento no es el doble de rápido'); near(guessPulse([beat(100, 6)], sr, 136).bpm, 100, 'por libre');
+  const late = new Float32Array(sr * 14); late.set(beat(90, 4), Math.round(0.3 * sr)); assert.ok(Math.abs(guessPulse([late], sr, 90).from - 0.3) < 0.02);
 });
 
 test('una batería no tiene tono', () => { assert.ok(guessKey([beat(100, 2)], 22050).sure < 0.1); });

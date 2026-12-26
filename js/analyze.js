@@ -47,11 +47,17 @@ function selfSimilarity(curve, lag, circular) {
   return e > 0 ? s / e : 0;
 }
 
-/** Lo creíble que es un tempo: que el ritmo se repita en cada tiempo, cada dos y cada compás, y que no sea raro. */
-function beatScore(curve, bpm, circular) {
+/** Cuánto se repite el ritmo en cada tiempo, cada dos y cada compás de un tempo. */
+function pulse(curve, bpm, circular) {
   const beat = 60 / bpm * RATE, max = circular ? Infinity : curve.length * 0.7; let score = 0, weight = 0;
   for (const [beats, w] of [[1, 1], [2, 0.8], [4, 0.7]]) if (beats * beat < max) { score += w * selfSimilarity(curve, beats * beat, circular); weight += w; }
-  return weight ? (score / weight + 0.15) * Math.exp(-0.5 * (Math.log2(bpm / 104) / 0.62) ** 2) : 0;
+  return weight ? score / weight : null;
+}
+
+/** Lo creíble que es un tempo: que el ritmo se repita con él y que no sea raro. */
+function beatScore(curve, bpm, circular) {
+  const found = pulse(curve, bpm, circular);
+  return found === null ? 0 : (found + 0.15) * Math.exp(-0.5 * (Math.log2(bpm / 104) / 0.62) ** 2);
 }
 
 /** Para un loop cortado justo: compases que tiene y su tempo. */
@@ -89,6 +95,7 @@ function fft(re, im) {
 
 // Cuánto suele sonar cada nota en la música mayor y menor (Albrecht y Shanahan, 2013).
 const MAJOR = [0.238, 0.006, 0.111, 0.006, 0.137, 0.094, 0.016, 0.214, 0.009, 0.08, 0.008, 0.081], MINOR = [0.22, 0.006, 0.104, 0.123, 0.019, 0.103, 0.012, 0.214, 0.062, 0.022, 0.061, 0.052];
+const NATURAL = [0, 2, 3, 5, 7, 8, 10]; // las siete notas de un tono menor, que son las mismas que las de su mayor
 const HARMONICS = [[12, 0.55], [19, 0.45], [24, 0.3], [28, 0.25], [31, 0.2]]; // lo que cada nota deja sonando más arriba
 function likeness(a, b, shift) {
   const n = 12, ma = a.reduce((s, v) => s + v, 0) / n, mb = b.reduce((s, v) => s + v, 0) / n; let s = 0, x = 0, y = 0;
@@ -96,7 +103,7 @@ function likeness(a, b, shift) {
   return s / Math.sqrt(x * y || 1);
 }
 
-/** Tono en el que está. `sure` cerca de 0 = no tiene tono claro (una batería, un ruido). `hint`: el tono menor que se espera; en la duda, gana. */
+/** Tono en el que está. `sure` cerca de 0 = no tiene tono claro (una batería, un ruido). `hint`: el tono menor que se espera; si lo que suena cabe en él, o en la duda, gana. */
 export function guessKey(channels, sr, hint = null) {
   const mono = toMono(channels), step = Math.max(1, Math.floor(sr / 11025)), rate = sr / step, size = 8192, n = Math.floor(mono.length / step), sum = new Float64Array(size / 2);
   const x = new Float32Array(Math.max(n, size)); for (let i = 0; i < n; i++) { let s = 0; for (let k = 0; k < step; k++) s += mono[i * step + k]; x[i] = s / step; }
@@ -114,7 +121,8 @@ export function guessKey(channels, sr, hint = null) {
   for (let m = 0; m < 128; m++) { for (const [up, part] of HARMONICS) if (m >= up) heard[m] = Math.max(0, heard[m] - part * heard[m - up]); chroma[m % 12] += heard[m]; }
   const peaky = 1 - Math.exp(logs / (to - from)) / (total / (to - from)), ranked = [];
   for (let key = 0; key < 12; key++) { ranked.push({ key, minor: false, score: likeness(chroma, MAJOR, key) }); ranked.push({ key, minor: true, score: likeness(chroma, MINOR, key) }); }
-  const wished = ({ key, minor, score }) => score + (hint !== null && (key + (minor ? 0 : 9)) % 12 === hint ? 0.15 : 0);
+  const inside = Array.from(chroma, (_, root) => NATURAL.reduce((sum, up) => sum + chroma[(root + up) % 12], 0) / (chroma.reduce((a, b) => a + b, 0) || 1));
+  const trust = hint === null ? 0 : inside[hint] >= 0.8 && inside[hint] >= Math.max(...inside) - 0.03 ? 1 : 0.15, wished = ({ key, minor, score }) => score + ((key + (minor ? 0 : 9)) % 12 === hint ? trust : 0);
   ranked.sort((a, b) => wished(b) - wished(a));
   const tonal = Math.max(0, (peaky - 0.9) / 0.1);
   return { key: ranked[0].key, minor: ranked[0].minor, sure: Math.max(0, ranked[0].score) * tonal ** 2 };
@@ -145,4 +153,10 @@ export function guessGrid(channels, sr, { bpm = guessTempo(channels, sr).bpm } =
   }
   const slot = 15 / best.bpm, first = best.phase + Math.round((hits[0] - best.phase) / slot) * slot;
   return { bpm: best.bpm, from: Math.max(0, first) };
+}
+
+/** Lo mismo para una música que se pidió a `asked`: se le cree, salvo que suene claramente a otro tempo. */
+export function guessPulse(channels, sr, asked) {
+  const curve = onsetCurve(channels, sr), { bpm } = guessTempo(channels, sr), near = (tempo) => Math.max(...Array.from({ length: 31 }, (_, i) => pulse(curve, tempo * (1 + (i - 15) * 0.002), false) ?? 0));
+  return guessGrid(channels, sr, { bpm: near(asked) >= 0.6 * near(bpm) ? asked : bpm });
 }

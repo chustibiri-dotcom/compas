@@ -64,9 +64,20 @@ Las dos son opcionales y se ponen en *Ajustes*. Se guardan solo en ese dispositi
 **Venice** (para crear con IA)
 1. Entra en [venice.ai → Ajustes → API](https://venice.ai/settings/api).
 2. Crea una clave de tipo *Inference Only* con un **límite de gasto** (*Epoch Consumption Limits*). Así, si alguien la consiguiera, el daño tiene tope.
-3. Pégala en la app. Un loop cuesta 2 o 3 céntimos de dólar; un sample o una frase, 1; una base de uno o dos minutos, de 3 a 5 (diciembre de 2026). La app enseña el precio antes de crear.
+3. Pégala en la app. Con los modelos recomendados, un loop cuesta 2 o 3 céntimos de dólar; un sample o una frase, 1; una base de uno o dos minutos, de 3 a 5 (diciembre de 2026). La app enseña el precio antes de crear.
 
-Los loops, samples y frases que crees son para tu uso. Los modelos que se usan son de ElevenLabs y [sus condiciones](https://elevenlabs.io/creative-terms) no permiten repartirlos sueltos ni en colecciones, así que **no los subas a este repositorio**.
+Lo que crees es para tu uso, y cada modelo tiene sus condiciones. Las [de ElevenLabs](https://elevenlabs.io/creative-terms), por ejemplo, no permiten repartir los sonidos sueltos ni en colecciones, así que **no los subas a este repositorio**.
+
+**Elegir el modelo de IA**: está abajo del todo en *Con IA → Modelo*. Cada uno sale con su precio y con lo que hace mejor, y la app recuerda tu elección para loops, samples, frases y bases por separado. La lista es la que Venice ofrece en ese momento: si añade un modelo que sirva, aparece solo.
+
+| Para | Recomendado | También |
+| --- | --- | --- |
+| Loops | ElevenLabs Sound Effects | Sonilo Music, Stable Audio, ElevenLabs Music |
+| Samples | ElevenLabs Sound Effects | Sonilo Sound Effects, MMAudio, Stable Audio |
+| Frases | ElevenLabs TTS v4 Turbo | ElevenLabs v4 y Multilingual, MiniMax Speech, Gradium, xAI, Inworld, Orpheus |
+| Bases | ACE-Step 1.5 | Lyria 3 Pro, Sonilo Music, MiniMax Music, Stable Audio, ElevenLabs Music |
+
+Antes, un modelo de texto pequeño (DeepSeek Flash o Gemma) convierte lo que escribes en una petición para el otro. Cuesta menos de una décima de céntimo y no hay que elegirlo.
 
 **Freesound** (gratis, para uso personal)
 1. Crea una cuenta en [freesound.org](https://freesound.org/home/register/).

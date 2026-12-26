@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { serve } from '../herramientas/servir.mjs';
 import { encodeWav } from '../js/pcm.js';
 import { LOOPS } from '../js/loops/index.js';
+import { veniceList, complaints, official } from './helpers.mjs';
 
 const { chromium } = createRequire(process.env.PLAYWRIGHT_FROM ?? import.meta.url)('playwright');
 const args = process.argv.slice(2), only = args.filter((a) => !a.startsWith('--')).join(' ').toLowerCase(), [part, parts] = (args.find((a) => a.startsWith('--parte='))?.slice(8) ?? '1/1').split('/').map(Number);
@@ -69,13 +70,14 @@ async function services(page, { venice = {}, log = [] } = {}) {
     const url = new URL(r.request().url()), path = url.pathname.replace('/api/v1', ''), body = r.request().postDataJSON?.() ?? null, key = r.request().headers().authorization;
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' } });
     log.push(`${path}${body?.queue_id ? ` ${body.queue_id}` : ''}`); if (venice[path]) return venice[path](r, json, audio, body);
-    if (path === '/models') return json(r, { data: url.search.includes('music') ? [{ id: 'elevenlabs-sound-effects-v2', model_spec: { name: 'Efectos', supports_loop: true } }, { id: 'elevenlabs-tts-v4-turbo', model_spec: { name: 'Voz' } }, { id: 'ace-step-15', model_spec: { name: 'Música', duration_options: [60, 90, 120] } }] : [{ id: 'deepseek-flash', created: 1, model_spec: { capabilities: { supportsResponseSchema: true }, pricing: { input: { usd: 0.1 }, output: { usd: 0.1 } } } }] });
-    if (path === '/audio/quote') return json(r, { quote: body.character_count ? 0.0012 : (body.duration_seconds ?? 1) * 0.0023 });
+    if (path === '/models') return json(r, url.search.includes('music') ? veniceList : { data: [{ id: 'deepseek-flash', created: 1, model_spec: { capabilities: { supportsResponseSchema: true }, pricing: { input: { usd: 0.1 }, output: { usd: 0.1 } } } }] });
+    const bad = /queue|quote/.test(path) ? complaints({ prompt: '', ...body }, { quote: path.endsWith('quote') }) : []; if (bad.length) { log.push(`mal pedido a ${body.model}: ${bad}`); return json(r, { error: 'Invalid request parameters' }, 400); }
+    if (path === '/audio/quote') return json(r, { quote: official(body) });
     if (key !== 'Bearer buena') return json(r, { error: 'Authentication failed' }, 401);
     if (path === '/api_keys/rate_limits') return json(r, { data: { balances: { USD: 12.5, DIEM: 0 } } });
     if (path === '/chat/completions') { const wants = Object.keys(body.response_format.json_schema.schema.properties); return json(r, { choices: [{ message: { content: JSON.stringify(wants.includes('row') ? { prompt: 'Sad felt piano, slow and intimate', name: 'Piano triste', row: 'acordes' } : wants.includes('icon') ? { prompt: 'Air horn, loud', name: 'Bocina', icon: 'loudspeaker', seconds: 2 } : { prompt: 'Bright summer funk', name: 'Verano' }) } }] }); }
     if (path === '/audio/queue') { const id = `cola-${++asked}`; orders.set(id, body); log.push(`encargo ${JSON.stringify(body)}`); return json(r, { queue_id: id, status: 'QUEUED' }); }
-    if (path === '/audio/retrieve') return venice.wait?.() ? json(r, { status: 'PROCESSING', average_execution_time: 5000, execution_duration: 1000 }) : audio(r, orders.get(body.queue_id)?.duration_seconds ?? 2);
+    if (path === '/audio/retrieve') { const { duration_seconds: long, prompt = '' } = orders.get(body.queue_id) ?? {}, bpm = Number(/(\d+) BPM/.exec(prompt)?.[1]); return venice.wait?.() ? json(r, { status: 'PROCESSING', average_execution_time: 5000, execution_duration: 1000 }) : audio(r, long ?? (bpm ? 30 : 2), bpm || undefined); }
     if (path === '/audio/complete') return json(r, { success: true });
     return json(r, {}, 404);
   });
@@ -215,13 +217,57 @@ test('una frase y un sample con IA van a un pad', IPHONE, async (page, { log }) 
 }, { keys: { venice: 'buena' } });
 
 test('una base entera de un minuto suena en la fila de acordes', IPHONE, async (page) => {
-  await page.tap('#new'); await page.tap('dialog [data-value=ia]'); await page.tap('dialog [data-value=base]'); await page.waitForFunction(() => /Crear · unos 14 céntimos/.test(document.querySelector('dialog .foot').textContent)); await page.locator('dialog .chip').first().tap(); await page.tap('dialog .key.gold'); await closed(page); await said(page, /Verano.* ya está en Acordes/);
+  await page.tap('#new'); await page.tap('dialog [data-value=ia]'); await page.tap('dialog [data-value=base]'); await page.waitForFunction(() => /Crear · unos 3 céntimos/.test(document.querySelector('dialog .foot').textContent)); await page.locator('dialog .chip').first().tap(); await page.tap('dialog .key.gold'); await closed(page); await said(page, /Verano.* ya está en Acordes/);
   await page.locator('.toast button', { hasText: 'Tocar' }).tap(); await sounding(page, ['3,4'], 15000); await loud(page); const l = (await saved(page)).songs.flatMap((s) => Object.values(s.loops ?? {})).find((x) => x.long); assert.ok(l.bars >= 16, `${l.bars} compases`);
 }, { keys: { venice: 'buena' } });
 
 test('sin saldo en Venice se explica y no se pierde lo escrito', IPHONE, async (page) => {
   await page.tap('#new'); await page.tap('dialog [data-value=ia]'); await page.fill('#prompt', 'trueno lejano'); await page.tap('dialog .key.gold'); await page.waitForSelector('dialog .error'); assert.match(await text(page, 'dialog .error'), /saldo/); assert.equal(await page.inputValue('#prompt'), 'trueno lejano');
 }, { keys: { venice: 'buena' }, venice: { '/audio/queue': (r, json) => json(r, { error: 'Insufficient balance' }, 402) } });
+
+/** Abre «Nuevo → Con IA» y espera a que lleguen los modelos. */
+async function openAi(page, kind) { await page.tap('#new'); await page.tap('dialog [data-value=ia]'); if (kind) await page.tap(`dialog [data-value=${kind}]`); await page.waitForSelector('dialog .models button', { state: 'attached' }); }
+const ordered = (log) => JSON.parse(log.findLast((l) => l.startsWith('encargo')).slice(8)), costs = (page, pattern) => page.waitForFunction((p) => new RegExp(p).test(document.querySelector('dialog .foot').textContent), pattern.source);
+const aiLoop = async (page) => (await saved(page)).songs.flatMap((s) => Object.values(s.loops ?? {})).find((l) => l.source === 'ia');
+const model = (page, name) => page.locator('dialog .models button', { hasText: name });
+
+test('elegir el modelo de un loop: se ve lo que cuesta cada uno, se corta a cuatro compases y se recuerda', IPHONE, async (page, { log }) => {
+  await openAi(page); assert.match(await text(page, 'dialog summary'), /Modelo.*ElevenLabs Sound Effects/); await page.fill('#prompt', 'piano triste'); await page.tap('dialog summary'); assert.equal(await page.locator('dialog .models button').count(), 6);
+  const first = page.locator('dialog .models button').first(); assert.match(await first.textContent(), /ElevenLabs Sound Effects.*3 céntimos.*Recomendado/); assert.equal(await first.getAttribute('aria-pressed'), 'true'); assert.match(await model(page, 'ElevenLabs Music v2.5').textContent(), /69 céntimos.*cara/);
+  await model(page, 'Sonilo').tap(); await page.waitForSelector('dialog .models:not([open])'); assert.match(await text(page, 'dialog summary'), /Sonilo/); await costs(page, /Crear · unos 5 céntimos/); assert.equal(await page.inputValue('#prompt'), 'piano triste', 'lo escrito sigue ahí');
+  await page.tap('dialog .key.gold'); await closed(page); await said(page, /Piano triste.* ya está en Acordes/); const { model: used, duration_seconds, loop } = ordered(log); assert.deepEqual([used, duration_seconds, loop], ['sonilo-v1-1-music', 17, undefined]);
+  await until(() => aiLoop(page)); const made = await aiLoop(page); assert.equal(made.bars, 4); assert.ok(Math.abs(made.seconds - 4 * 240 / 82) < 0.03 && made.from < 0.03, `${made.from} + ${made.seconds} s`);
+  await page.reload(); await ready(page); await openAi(page); assert.match(await text(page, 'dialog summary'), /Sonilo/, 'se recuerda'); await page.tap('dialog [data-value=sample]'); await page.waitForFunction(() => /ElevenLabs Sound Effects/.test(document.querySelector('dialog summary').textContent)); await page.tap('dialog [data-value=loop]');
+  await page.tap('dialog summary'); await first.tap(); assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('compas.models'))), {}, 'el recomendado no se fija: si un día cambia, cambia');
+}, { keys: { venice: 'buena' } });
+
+test('elegir el modelo de una frase cambia las voces, y solo se ofrece gritar a quien sabe', IPHONE, async (page, { log }) => {
+  await hold(page, '[data-slot="5"]'); await page.waitForSelector('dialog'); await page.tap('dialog [data-value=ia]'); await page.tap('dialog [data-value=frase]'); await page.waitForSelector('dialog .models button', { state: 'attached' }); const voices = page.locator('dialog [aria-label=Voz] .chip'), tones = page.locator('dialog [aria-label="Cómo lo dice"]');
+  assert.equal(await voices.first().textContent(), 'Laura'); assert.equal(await voices.count(), 20); await tones.locator('.chip', { hasText: 'Gritando' }).tap(); await page.fill('#prompt', 'Dale al play'); await page.tap('dialog summary'); await page.waitForFunction(() => /2 céntimos/.test([...document.querySelectorAll('dialog .models button')].at(-1).textContent), null, { timeout: 4000 });
+  await model(page, 'Gradium').tap(); assert.deepEqual((await voices.allTextContents()).slice(0, 2), ['Valentina', 'Sergio']); assert.equal(await voices.first().getAttribute('aria-pressed'), 'true'); assert.equal(await tones.count(), 0); await voices.nth(1).tap(); await page.tap('dialog .key.gold'); await closed(page); await said(page, /Dale al play» está en el pad 6/);
+  assert.deepEqual(ordered(log), { model: 'tts-gradium-v1-studio', prompt: 'Dale al play', voice: 'Sergio' });
+}, { keys: { venice: 'buena' } });
+
+test('la duración solo se elige si el modelo la admite', IPHONE, async (page, { log }) => {
+  await openAi(page, 'sample'); await page.tap('dialog [aria-label="Duración"] [data-value="2"]'); await page.tap('dialog summary'); await model(page, 'Stable Audio').tap(); assert.deepEqual(await page.locator('dialog [aria-label="Duración"] button').allTextContents(), ['Auto', '5 s', '8 s']); assert.equal(await text(page, 'dialog [aria-label="Duración"] [aria-pressed=true]'), '5 s'); await costs(page, /19 céntimos/);
+  await page.tap('dialog [data-value=base]'); await page.waitForSelector('dialog [aria-label="Duración"]'); await page.tap('dialog summary'); await model(page, 'Lyria').tap(); assert.equal(await page.locator('dialog [aria-label="Duración"]').count(), 0); assert.match(await text(page, 'dialog .body'), /decide cuánto dura/); await costs(page, /10 céntimos/);
+  await page.fill('#prompt', 'funk de verano'); await page.tap('dialog .key.gold'); await closed(page); await said(page, /Verano.* ya está en Acordes/); const order = ordered(log); assert.deepEqual(Object.keys(order), ['model', 'prompt']); await until(async () => (await aiLoop(page))?.long);
+}, { keys: { venice: 'buena' } });
+
+let down; const flaky = { '/models': (r, json) => (down || !r.request().url().includes('music') ? json(r, { error: 'x' }, 500) : json(r, veniceList)) };
+test('si no llega la lista de modelos se dice, y no se gasta en uno que no se ha elegido', IPHONE, async (page, { log }) => {
+  down = true; await page.tap('#new'); await page.tap('dialog [data-value=ia]'); await page.fill('#prompt', 'lluvia lenta'); await page.tap('dialog summary'); await page.waitForFunction(() => /No ha llegado la lista de modelos/.test(document.querySelector('dialog .models').textContent)); await page.tap('dialog .key.gold'); await page.waitForSelector('dialog .error'); assert.ok(!log.includes('/audio/queue')); assert.equal(await page.inputValue('#prompt'), 'lluvia lenta');
+  down = false; await page.tap('dialog summary'); await page.getByText('Reintentar').tap(); await page.waitForFunction(() => /Stable Audio/.test(document.querySelector('dialog summary').textContent)); await costs(page, /19 céntimos/); await page.tap('dialog .key.gold'); await closed(page); assert.equal(ordered(log).model, 'stable-audio-25');
+}, { keys: { venice: 'buena', models: { loop: 'stable-audio-25' } }, venice: flaky });
+
+for (const kind of ['loop', 'sample', 'frase', 'base']) test(`la lista de modelos se lee entera en cualquier pantalla: ${kind}`, IPHONE, async (page) => {
+  const all = []; for (const [width, height] of [[320, 568], [390, 763], [844, 390], [1180, 820]]) {
+    await page.setViewportSize({ width, height }); await openAi(page, kind); await page.waitForTimeout(300); if (height > 700) all.push(...await page.evaluate(() => (document.querySelector('dialog summary').getBoundingClientRect().bottom > document.querySelector('dialog .foot').getBoundingClientRect().top + 1 ? [`${innerWidth}: hay que bajar para ver el modelo`] : [])));
+    await page.tap('dialog summary'); await page.waitForTimeout(120); all.push(...(await page.evaluate(faults, [])).map((b) => `${width}×${height}: ${b}`), ...await page.evaluate(() => { const s = document.querySelector('dialog summary').getBoundingClientRect(), top = document.querySelector('dialog .body').getBoundingClientRect().top; return s.top < top - 1 || s.top > innerHeight - 150 ? [`${innerWidth}×${innerHeight}: al abrir la lista no se ve su principio`] : []; }));
+    await page.keyboard.press('Escape'); await closed(page);
+  }
+  assert.equal(all.length, 0, `\n${all.join('\n')}`);
+}, { keys: { venice: 'buena' } });
 
 // ————— Bancos, archivos y micrófono —————
 
@@ -310,6 +356,20 @@ test('teclado: los números lanzan columnas, Escape para y se llega a todo con e
   await page.focus(cell(1, 1)); await page.keyboard.press('Enter'); await sounding(page, ['1,1']); await page.focus('[data-slot="4"]'); await page.keyboard.press('Space'); await page.waitForSelector('[data-slot="4"].on');
 });
 
+/** Lo que se ve mal en la pantalla abierta: cosas fuera, demasiado pequeñas o con el texto cortado. */
+const faults = (names) => {
+  const root = document.querySelector('dialog') ?? document.body, out = [], name = (el) => el.id || el.ariaLabel || el.textContent;
+  for (const el of root.querySelectorAll('button,input:not(.hidden),textarea,summary,label.key')) {
+    const b = el.getBoundingClientRect(); if (!b.width || el.closest('.board,.scroll')) continue; const slim = el.closest('.steps') ? (innerWidth < 360 ? 22 : 27) : el.closest('.pick,.rows') ? 27 : 34;
+    if (b.left < -1 || b.right > innerWidth + 1) out.push(`fuera: ${name(el)}`); if (b.height < 34 || b.width < slim) out.push(`pequeño: ${name(el)} ${b.width | 0}×${b.height | 0}`); if (!(el.ariaLabel || el.textContent.trim() || el.labels?.length)) out.push(`sin nombre: ${el.outerHTML.slice(0, 80)}`);
+  }
+  for (const el of root.querySelectorAll('.key,.pick button,.chip,.rows button,.models button')) if (el.scrollWidth > el.clientWidth + 1) out.push(`texto cortado: ${name(el)}`);
+  const label = root.querySelector('.side .pad b'), was = label?.textContent; if (label) { for (const n of names) { label.textContent = n; if (label.scrollWidth > label.clientWidth) out.push(`nombre cortado: ${n}`); } label.textContent = was; }
+  for (const pad of root.querySelectorAll('.side .pad')) { const b = pad.querySelector('b'), icon = pad.querySelector('.icon')?.getBoundingClientRect(); if (b && (b.clientHeight < parseFloat(getComputedStyle(b).fontSize) * 1.1 || b.getBoundingClientRect().bottom > pad.getBoundingClientRect().bottom - 1)) out.push(`nombre tapado: ${name(pad)}`); if (icon?.width && icon.height < icon.width - 2) out.push(`dibujo aplastado: ${name(pad)} ${icon.height | 0}`); }
+  if (document.documentElement.scrollWidth > innerWidth) out.push('desplazamiento lateral'); const body = root.querySelector('.body'); if (body && body.scrollWidth > body.clientWidth + 1) out.push('la hoja se desplaza de lado');
+  const board = document.querySelector('#board'), cells = [...board.querySelectorAll('.cell')].slice(0, 1).map((c) => c.getBoundingClientRect()); if (cells[0].height < (innerHeight < 600 ? 28 : 34)) out.push(`cuadros bajos: ${cells[0].height | 0}`); const bar = document.querySelector('.bar').getBoundingClientRect(); if (bar.bottom > innerHeight + 1) out.push('la barra de abajo no cabe');
+  return out;
+};
 for (const sizes of [[[320, 568], [375, 667]], [[390, 763], [430, 880]], [[844, 390], [744, 1133]], [[1024, 768], [1376, 1032]], [[1133, 670], [1180, 725]], [[1200, 610], [900, 480]]]) test(`nada se sale de la pantalla y todo se puede tocar con el dedo: ${sizes.map((s) => s.join('×')).join(' y ')}`, IPHONE, async (page) => {
   const all = [], names = JSON.parse(await readFile(new URL('../sonidos/indice.json', import.meta.url))).sounds.map((s) => s.name);
   const loops = [...new Set([...Object.values(LOOPS).map((l) => l.name), 'Mi ritmo 12', 'Mi percusión 2', 'Acordes 3', 'Mi melodía 4', 'Mi voz 12', 'Mi coro 2'])];
@@ -317,19 +377,7 @@ for (const sizes of [[[320, 568], [375, 667]], [[390, 763], [430, 880]], [[844, 
     await page.setViewportSize({ width, height }); await page.waitForTimeout(80);
     for (const open of [null, ['#visor'], ['#tempo'], ['#tone'], ['#new', 'voz'], ['#new', 'ritmo'], ['#new', 'ia'], ['#new', 'buscar'], ['#new', 'archivo'], ['loop'], ['pad']]) {
       if (open) { if (open[0] === 'loop') await hold(page, cell(2, 0), 560); else if (open[0] === 'pad') await hold(page, '[data-slot="1"]', 560); else await page.click(open[0]); await page.waitForSelector('dialog'); if (open[1]) await page.click(`dialog [data-value=${open[1]}]`); await page.waitForTimeout(100); await page.evaluate(() => Promise.all(document.querySelector('dialog').getAnimations({ subtree: true }).filter((a) => a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})))); }
-      const bad = await page.evaluate((names) => {
-        const root = document.querySelector('dialog') ?? document.body, out = [], name = (el) => el.id || el.ariaLabel || el.textContent;
-        for (const el of root.querySelectorAll('button,input:not(.hidden),textarea,summary,label.key')) {
-          const b = el.getBoundingClientRect(); if (!b.width || el.closest('.board,.scroll')) continue; const slim = el.closest('.steps') ? (innerWidth < 360 ? 22 : 27) : el.closest('.pick,.rows') ? 27 : 34;
-          if (b.left < -1 || b.right > innerWidth + 1) out.push(`fuera: ${name(el)}`); if (b.height < 34 || b.width < slim) out.push(`pequeño: ${name(el)} ${b.width | 0}×${b.height | 0}`); if (!(el.ariaLabel || el.textContent.trim() || el.labels?.length)) out.push(`sin nombre: ${el.outerHTML.slice(0, 80)}`);
-        }
-        for (const el of root.querySelectorAll('.key,.pick button,.chip,.rows button')) if (el.scrollWidth > el.clientWidth + 1) out.push(`texto cortado: ${name(el)}`);
-        const label = root.querySelector('.side .pad b'), was = label?.textContent; if (label) { for (const n of names) { label.textContent = n; if (label.scrollWidth > label.clientWidth) out.push(`nombre cortado: ${n}`); } label.textContent = was; }
-        for (const pad of root.querySelectorAll('.side .pad')) { const b = pad.querySelector('b'), icon = pad.querySelector('.icon')?.getBoundingClientRect(); if (b && (b.clientHeight < parseFloat(getComputedStyle(b).fontSize) * 1.1 || b.getBoundingClientRect().bottom > pad.getBoundingClientRect().bottom - 1)) out.push(`nombre tapado: ${name(pad)}`); if (icon?.width && icon.height < icon.width - 2) out.push(`dibujo aplastado: ${name(pad)} ${icon.height | 0}`); }
-        if (document.documentElement.scrollWidth > innerWidth) out.push('desplazamiento lateral'); const body = root.querySelector('.body'); if (body && body.scrollWidth > body.clientWidth + 1) out.push('la hoja se desplaza de lado');
-        const board = document.querySelector('#board'), cells = [...board.querySelectorAll('.cell')].slice(0, 1).map((c) => c.getBoundingClientRect()); if (cells[0].height < (innerHeight < 600 ? 28 : 34)) out.push(`cuadros bajos: ${cells[0].height | 0}`); const bar = document.querySelector('.bar').getBoundingClientRect(); if (bar.bottom > innerHeight + 1) out.push('la barra de abajo no cabe');
-        return out;
-      }, names);
+      const bad = await page.evaluate(faults, names);
       if (!open) bad.push(...await page.evaluate((loops) => {
         const cell = document.querySelector('.cell'), span = cell.querySelector('span'), was = span.textContent, wide = cell.offsetWidth, most = Number(getComputedStyle(span).webkitLineClamp), out = [];
         for (const n of loops) { span.textContent = n; const r = document.createRange(); r.selectNodeContents(span); const box = cell.getBoundingClientRect(), all = [...r.getClientRects()]; if (cell.offsetWidth !== wide) out.push(`ensancha la rejilla: ${n}`); else if (new Set(all.map((q) => Math.round(q.top))).size > most || all.some((q) => q.top < box.top - 2 || q.right > box.right - 1)) out.push(`loop cortado: ${n}`); }
@@ -354,7 +402,7 @@ async function runOne({ name, options, run, extra }) {
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR|CORS policy/.test(m.text())) problems.push(m.text()); });
   const log = extra.services === false ? [] : await services(page, { venice: { ...extra.venice, wait: () => state.wait } }); if (extra.keys) await withKeys(page, extra.keys);
   try {
-    await page.goto(HOME); await ready(page); await run(page, { context, log, state }); assert.deepEqual(problems, [], 'errores en la consola'); console.log(`✓ ${name} (${((Date.now() - from) / 1000).toFixed(1)} s)`);
+    await page.goto(HOME); await ready(page); await run(page, { context, log, state }); assert.deepEqual(problems, [], 'errores en la consola'); assert.deepEqual(log.filter((l) => l.startsWith('mal pedido')), []); console.log(`✓ ${name} (${((Date.now() - from) / 1000).toFixed(1)} s)`);
   } catch (error) {
     failed++; console.log(`✗ ${name}\n    ${String(error.stack).split('\n').slice(0, Number(process.env.LINEAS ?? 10)).join('\n    ')}${problems.length ? `\n    consola: ${problems.join('\n')}` : ''}`); if (process.env.FOTOS) await page.screenshot({ path: `${process.env.FOTOS}/fallo-${part}-${failed}.png` }).catch(() => {});
   }

@@ -1,18 +1,19 @@
 // Qué se le pide a Venice para que lo que llegue encaje en el tema: tempo, tono, duración justa y un solo instrumento.
+// A cada modelo se le pide solo lo que admite (js/models.js): Venice rechaza la petición si sobra un campo.
 import { toEnglish } from './translate.js';
 import { suggestIcon, isIcon, ICONS } from './icons.js';
 import { ROWS } from './loops/index.js';
 import { MOODS } from './theory.js';
 import { rootOf } from './songs.js';
+import { BARS, modelsFor, chooseModel, loopSize, secondsFor, estimate, voicesOf, toned, languageFor } from './models.js';
 
 const NOTES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const ONLY = {
   bateria: 'drums only, no melody, no bass, no vocals', percusion: 'percussion only, no kick drum, no melody, no vocals', bajo: 'bass only, no drums, no other instruments',
   acordes: 'one instrument playing chords, no drums, no bass, no vocals', melodia: 'one instrument playing the melody, no drums, no bass, no vocals', voz: 'vocals only, a cappella, no instruments, no drums',
 };
-const TONELESS = ['bateria', 'percusion'], BARS = 4, LIMIT = 450;
+const TONELESS = ['bateria', 'percusion'], LIMIT = 450;
 
-export const VOICES = [['Laura', 'Laura'], ['Sarah', 'Sarah'], ['Charlotte', 'Charlotte'], ['Lily', 'Lily'], ['Roger', 'Roger'], ['Liam', 'Liam'], ['Will', 'Will'], ['Brian', 'Brian']];
 export const TONES = [['normal', 'Normal', ''], ['grito', 'Gritando', '[shouting] '], ['susurro', 'Susurrando', '[whispers] '], ['risa', 'Riéndose', '[laughing] ']];
 export const IDEAS = {
   loop: ['Piano triste', 'Batería seca y lenta', 'Guitarra flamenca', 'Flauta misteriosa', 'Bajo funky', 'Congas y bongós', 'Trompeta de jazz', 'Coro de iglesia'],
@@ -23,12 +24,11 @@ export const IDEAS = {
 
 const keyName = (song) => { const { minor } = MOODS[song.mood]; return `${NOTES[song.key]} ${minor ? 'minor' : 'major'}`; };
 
-/** Venice solo acepta segundos enteros: se busca el tempo entero que hace que cuatro compases los llenen justos. Luego se estira lo que falte. */
-export function loopSize(bpm) { const seconds = Math.min(22, Math.max(1, Math.round(BARS * 240 / bpm))); return { seconds, bars: BARS, bpm: Math.round(BARS * 240 / seconds) }; }
-
-export function loopPrompt({ prompt, row }, song) {
-  const end = `, ${loopSize(song.bpm).bpm} BPM${TONELESS.includes(row) ? '' : `, key of ${keyName(song)}`}, exactly ${BARS} bars, continuous seamless loop, starts on the first beat, ${ONLY[row]}`;
-  return prompt.replace(/[.\s]+$/, '').slice(0, LIMIT - end.length) + end;
+/** `closed`: el modelo entrega el loop ya cerrado; a los demás se les pide que no paren, porque luego se corta. */
+export function loopPrompt({ prompt, row }, song, { closed = true, limit = LIMIT } = {}) {
+  const shape = closed ? `exactly ${BARS} bars, continuous seamless loop, starts on the first beat` : `steady ${BARS}-bar loop repeating from the first second to the last, constant level, no intro, no ending, no fade out`;
+  const end = `, ${closed ? loopSize(song.bpm).bpm : song.bpm} BPM${TONELESS.includes(row) ? '' : `, key of ${keyName(song)}`}, ${shape}, ${ONLY[row]}`;
+  return prompt.replace(/[.\s]+$/, '').slice(0, Math.min(LIMIT, limit) - end.length) + end;
 }
 
 const string = { type: 'string' }, shape = (properties) => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
@@ -48,22 +48,18 @@ const JOBS = {
 - ${NAME}`, schema: shape({ prompt: string, name: string }) },
 };
 
-/** Lo que se busca en la lista de modelos de Venice, por orden de preferencia, y lo que se usa si la lista no llega. */
-const MODELS = {
-  effects: [[/elevenlabs-sound-effects/, /sound-?effects/, /mmaudio/], 'elevenlabs-sound-effects-v2'],
-  speech: [[/elevenlabs-tts-v4-turbo/, /elevenlabs-tts-v4/, /elevenlabs-tts/], 'elevenlabs-tts-v4-turbo'],
-  music: [[/ace-step/, /sonilo.*music/, /stable-audio/], 'ace-step-15'],
-};
-
 const tidy = (name, fallback) => { const words = String(name || fallback).replace(/["«»“”¡!¿?.,;:]+/g, ' ').trim().split(/\s+/); let out = ''; for (const w of words) { const next = out ? `${out} ${w}` : w; if (next.length > 24) break; out = next; } out ||= words[0].slice(0, 24) || 'Sonido'; return out.charAt(0).toUpperCase() + out.slice(1); };
 
 export function createAi({ venice }) {
   let list;
-  async function model(kind) {
-    list ??= venice.models().catch(() => null);
-    const all = await list, [wanted, usual] = MODELS[kind]; if (!all?.length) { list = undefined; return { id: usual }; }
-    for (const pattern of wanted) { const found = all.find((m) => pattern.test(m.id)); if (found) return found; }
-    return { id: usual };
+  /** La lista de Venice. Solo se guarda si ha llegado bien. */
+  function load() {
+    list ??= venice.models().then((all) => { if (!all?.length) throw new Error('Venice no ha dado su lista de modelos. Prueba otra vez.'); return all; }).catch((error) => { list = undefined; throw error; });
+    return list;
+  }
+  /** El modelo que se va a usar. Sin lista vale el de siempre, salvo que se haya elegido otro: entonces se dice, y no se gasta en uno que no se ha pedido. */
+  async function find(kind, id) {
+    try { return chooseModel(kind, await load(), id); } catch (error) { const usual = chooseModel(kind, null); if (id && id !== usual.id) throw error; return usual; }
   }
 
   /** Pide ayuda para redactar; si no llega, se usa lo que ha escrito la persona. Sin clave o sin saldo no se sigue. */
@@ -75,37 +71,43 @@ export function createAi({ venice }) {
     } catch (error) { if (error.kind === 'key' || error.kind === 'balance') throw error; return local; }
   }
 
-  const lengths = (m) => (m.duration_options ?? [60, 90, 120, 150, 180]).map(Number).filter((s) => s <= 180);
-  const seconds = (kind, asked, song, m) => (kind === 'loop' ? loopSize(song.bpm).seconds : kind === 'base' ? lengths(m).reduce((a, b) => (Math.abs(b - (asked ?? 60)) < Math.abs(a - (asked ?? 60)) ? b : a)) : Math.min(8, Math.max(1, Math.round(asked ?? 3))));
-  const modelFor = (kind) => model(kind === 'frase' ? 'speech' : kind === 'base' ? 'music' : 'effects');
-  const spoken = (text, tone) => `${TONES.find(([id]) => id === tone)?.[2] ?? ''}${text.trim()}`.slice(0, 300);
+  const spoken = (m, text, tone) => `${toned(m) ? TONES.find(([id]) => id === tone)?.[2] ?? '' : ''}${text.trim()}`.slice(0, 300);
+  const timed = (length) => length !== null && { duration_seconds: length };
+  /** Venice no admite descripciones muy cortas en algunos modelos, ni demasiado largas en otros. */
+  const fitted = (text, m) => (text.length < (m.min_prompt_length ?? 1) ? `${text}, clean isolated sound` : text).slice(0, m.prompt_character_limit ?? LIMIT);
 
-  /** Precio en dólares, o null si Venice no lo dice. */
-  async function price({ kind, text = '', seconds: asked, song, tone }) {
-    const m = await modelFor(kind);
-    return venice.quote(kind === 'frase' ? { model: m.id, character_count: Math.max(1, spoken(text, tone).length) } : { model: m.id, duration_seconds: seconds(kind, asked, song, m) });
+  /** Precio en dólares: el oficial o, si no llega, el de la lista. Null si no se sabe. */
+  async function price({ kind, text = '', seconds: asked, song, tone, model }) {
+    const m = await find(kind, model), length = secondsFor(kind, m, { asked, bpm: song.bpm }), characters = kind === 'frase' ? Math.max(1, spoken(m, text, tone).length) : null;
+    return await venice.quote({ model: m.id, ...(characters && { character_count: characters }), ...timed(length) }) ?? estimate(m, { seconds: length, characters });
   }
 
-  /** Encarga el sonido (aquí se cobra) y dice qué será cuando llegue: { job, loop } o { job, sound }. */
-  async function order({ kind, text, row, seconds: asked, voice, tone, song }) {
-    const m = await modelFor(kind);
+  /** Encarga el sonido (aquí se cobra) y dice qué será cuando llegue: { job, loop } o { job, sound }. Con `loop.asked`, hay que cortarlo o medirlo al llegar. */
+  async function order({ kind, text, row, seconds: asked, voice, tone, song, model }) {
+    const m = await find(kind, model);
     if (kind === 'frase') {
-      const job = await venice.queue({ model: m.id, prompt: spoken(text, tone), voice: voice ?? VOICES[0][0] });
+      const voices = voicesOf(m).map(([id]) => id), language = languageFor(m, text);
+      const job = await venice.queue({ model: m.id, prompt: spoken(m, text, tone), ...(voices.length && { voice: voices.includes(voice) ? voice : voices[0] }), ...(language && { language_code: language }) });
       return { job, sound: { name: tidy(text), icon: 'speaking-head', color: 'p', source: 'ia' } };
     }
-    const idea = await plan(kind, text), length = seconds(kind, kind === 'sample' ? asked ?? idea.seconds : asked, song, m);
+    const idea = await plan(kind, text), length = secondsFor(kind, m, { asked: kind === 'sample' ? asked ?? idea.seconds : asked, bpm: song.bpm });
     if (kind === 'sample') {
-      const job = await venice.queue({ model: m.id, prompt: idea.prompt.slice(0, m.prompt_character_limit ?? LIMIT), duration_seconds: length });
+      const job = await venice.queue({ model: m.id, prompt: fitted(idea.prompt, m), ...timed(length) });
       return { job, sound: { name: idea.name, icon: idea.icon, source: 'ia' } };
     }
+    const mute = m.supports_force_instrumental && { force_instrumental: true };
     if (kind === 'base') {
-      const end = `, instrumental, ${song.bpm} BPM, key of ${keyName(song)}, no vocals`, job = await venice.queue({ model: m.id, prompt: idea.prompt.slice(0, Math.min(512, m.prompt_character_limit ?? 512) - end.length) + end, duration_seconds: length });
-      return { job, loop: { kind: 'audio', row: 'acordes', name: idea.name, bars: Math.max(1, Math.floor(length * song.bpm / 240)), from: 0, seconds: length, root: rootOf(song), long: true, gain: 6, source: 'ia', prompt: text } };
+      const end = `, instrumental, ${song.bpm} BPM, key of ${keyName(song)}, no vocals`, seconds = length ?? 120;
+      const job = await venice.queue({ model: m.id, prompt: idea.prompt.slice(0, Math.min(512, m.prompt_character_limit ?? 512) - end.length) + end, ...timed(length), ...mute });
+      return { job, loop: { kind: 'audio', row: 'acordes', name: idea.name, bars: Math.max(1, Math.floor(seconds * song.bpm / 240)), from: 0, seconds, root: rootOf(song), long: true, gain: 6, source: 'ia', prompt: text, asked: { bpm: song.bpm } } };
     }
-    const place = ROWS.includes(row) ? row : ROWS.includes(idea.row) ? idea.row : 'melodia';
-    const job = await venice.queue({ model: m.id, prompt: loopPrompt({ prompt: idea.prompt, row: place }, song), duration_seconds: length, ...(m.supports_loop !== false && { loop: true }) });
-    return { job, loop: { kind: 'audio', row: place, name: idea.name, bars: BARS, from: 0, seconds: length, root: TONELESS.includes(place) ? null : rootOf(song), source: 'ia', prompt: text } };
+    const place = ROWS.includes(row) ? row : ROWS.includes(idea.row) ? idea.row : 'melodia', closed = Boolean(m.supports_loop);
+    const job = await venice.queue({ model: m.id, prompt: loopPrompt({ prompt: idea.prompt, row: place }, song, { closed, limit: m.prompt_character_limit }), ...timed(length), ...(closed && { loop: true }), ...(place !== 'voz' && mute) });
+    return { job, loop: { kind: 'audio', row: place, name: idea.name, bars: BARS, from: 0, seconds: length, root: TONELESS.includes(place) ? null : rootOf(song), source: 'ia', prompt: text, ...(!closed && { asked: { bpm: song.bpm, bars: BARS } }) } };
   }
 
-  return { price, order };
+  /** Los modelos que sirven para algo, con el recomendado el primero. Falla si Venice no contesta. */
+  const models = async (kind) => modelsFor(kind, await load());
+
+  return { models, price, order };
 }

@@ -12,7 +12,7 @@ export function createMaker({ ai, venice, library, importer, onDone, onProblem =
       let made;
       try {
         made = job.loop
-          ? { loop: await importer.toLoop(sound, { ...job.loop, tuned: true, whole: job.kind === 'base' ? undefined : job.loop.bars }) } // una base puede traer su propio tempo: se mide
+          ? { loop: await importer.toLoop(sound, { ...job.loop, whole: job.kind === 'base' || job.loop.asked ? undefined : job.loop.bars }) } // lo que no llega cortado justo se mide
           : { sound: await importer.toSound(sound, job.sound) };
       } catch (error) { await library.dropJob(job.id); throw error; }
       await library.dropJob(job.id); venice.finish(job.venice);

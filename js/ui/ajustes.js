@@ -20,7 +20,7 @@ export function openSettings(app, focus) {
   ];
   if (external) {
     const venice = veniceForm(app), freesound = freesoundForm(app); venice.verify();
-    sections.push(group('Crear con IA', h('p', { class: 'hint' }, 'Con tu clave de Venice describes un loop, un sonido o una frase y se crea al momento.'), venice.el, venice.help),
+    sections.push(group('Crear con IA', h('p', { class: 'hint' }, 'Con tu clave de Venice describes un loop, un sonido o una frase y se crea al momento. El modelo de IA se elige al crear, abajo del todo.'), venice.el, venice.help),
       group('Buscar en Freesound', h('p', { class: 'hint' }, 'El mayor banco de sonidos y loops. Es gratis para uso personal y necesita una clave tuya.'), freesound.el, freesound.help));
     if (focus) requestAnimationFrame(() => document.getElementById(`${focus}-key`)?.scrollIntoView({ block: 'center' }));
   }
@@ -93,7 +93,7 @@ function credits({ library }) {
       h('li', null, 'Cuerdas, metales, trompeta con sordina y flauta: ', link(site('sgossner/VSCO-2-CE'), 'VSCO 2 Community Edition'), ' (CC0).'),
       h('li', null, 'Baterías: ', link(site('sfzinstruments/virtuosity_drums'), 'Virtuosity Drums'), ', ', link(site('sfzinstruments/karoryfer.big-rusty-drums'), 'Big Rusty Drums'), ' y samples de ', link(site('sonic-pi-net/sonic-pi'), 'Sonic Pi'), ' (CC0); el resto, sintetizadas para esta app.'),
       h('li', null, 'Voces de los samples: ', link(site('hexgrad/kokoro'), 'Kokoro'), ' (Apache 2.0), hechas con inteligencia artificial.')),
-    h('p', { class: 'hint' }, 'Lo que creas con Venice es para tu uso: los sonidos de ElevenLabs no se pueden repartir sueltos ni en colecciones.'),
+    h('p', { class: 'hint' }, 'Lo que creas con Venice es para tu uso, y cada modelo tiene sus condiciones: los sonidos de ElevenLabs, por ejemplo, no se pueden repartir sueltos ni en colecciones.'),
     h('p', { class: 'hint' }, 'Dibujos: Fluent Emoji High Contrast © Microsoft (MIT). Letra: Sofia Sans (OFL). Los MP3 se hacen con ', link(site('shijinyu/lamejs'), 'lamejs'), ', basado en LAME (LGPL).'),
     h('h3', null, 'Samples sueltos'), h('p', { class: 'hint' }, 'Los de la app están recortados e igualados de volumen. Los que no salen aquí se han hecho para ella.'), list);
 }

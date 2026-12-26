@@ -3,7 +3,8 @@
 import { onsetsOf, toMono } from './analyze.js';
 
 const GRAIN = 0.021, SEARCH = 0.012, SHARP = 0.055, LEAD = 0.004;
-const wrap = (i, n) => ((i % n) + n) % n;
+/** Casi siempre se cae dentro: solo se divide cuando hace falta, que en el iPhone es lo que más cuesta. */
+const wrap = (i, n) => (i >= 0 && i < n ? i : ((i % n) + n) % n);
 
 /** Lee `frames` muestras avanzando de `ratio` en `ratio` (curva suave entre muestras). */
 export function resample(x, ratio, frames = Math.round(x.length / ratio)) {
@@ -32,13 +33,29 @@ function timeMap(onsets, size, frames, sr) {
   return (out) => { while (k < points.length - 2 && points[k + 1][0] <= out) k++; const [a, p] = points[k], [b, q] = points[k + 1]; return b > a ? p + (out - a) * (q - p) / (b - a) : p; };
 }
 
+// Las dos cuentas que más se repiten van en funciones aparte y cortas: el motor del iPhone solo acelera del todo las que son así.
+/** Cuánto se parecen los trozos de `x` que empiezan en `a` y en `b`, mirando una muestra de cada `jump`. */
+function likeness(x, a, b, length, jump) {
+  const n = x.length; let s = 0, e = 1e-9;
+  if (a >= 0 && b >= 0 && a + length <= n && b + length <= n) for (let k = 0; k < length; k += jump) { const p = x[a + k], q = x[b + k]; s += p * q; e += q * q; }
+  else for (let k = 0; k < length; k += jump) { const p = x[wrap(a + k, n)], q = x[wrap(b + k, n)]; s += p * q; e += q * q; }
+  return s / Math.sqrt(e);
+}
+/** Suma en `y` un trozo de `x`, que entra y sale poco a poco. */
+function lay(y, at, x, centre, rise, fall) {
+  const frames = y.length, size = x.length;
+  for (let k = 1 - rise.length; k < 0; k++) y[wrap(at + k, frames)] += x[wrap(centre + k, size)] * rise[-k];
+  for (let k = 0; k < fall.length - 1; k++) y[wrap(at + k, frames)] += x[wrap(centre + k, size)] * fall[k];
+}
+
 export function stretch(channels, sr, frames) {
   const size = channels[0].length;
   if (size === frames) return channels.map((x) => x.slice());
   const mono = toMono(channels), step = 4, small = new Float32Array(Math.floor(size / step));
   for (let i = 0; i < small.length; i++) small[i] = (mono[i * step] + mono[i * step + 1] + mono[i * step + 2] + mono[i * step + 3]) / 4;
   const count = Math.max(2, Math.round(frames / (GRAIN * sr))), edge = (m) => Math.round(m * frames / count), ideal = timeMap(onsetsOf(channels, sr), size, frames, sr);
-  const out = channels.map(() => new Float32Array(frames)), reach = Math.round(SEARCH * sr / step);
+  const out = channels.map(() => new Float32Array(frames)), reach = Math.round(SEARCH * sr / step), fades = new Map();
+  const fade = (n) => { if (!fades.has(n)) fades.set(n, Float64Array.from({ length: n + 1 }, (_, k) => 0.5 + 0.5 * Math.cos(Math.PI * k / n))); return fades.get(n); };
   let from = 0;
   for (let m = 0; m < count; m++) {
     const at = edge(m), before = m ? at - edge(m - 1) : frames - edge(count - 1), after = edge(m + 1) - at;
@@ -47,22 +64,14 @@ export function stretch(channels, sr, frames) {
       const natural = from + before, wanted = ideal(at);
       if (Math.abs(natural - wanted) < 2) centre = natural; // aquí no hay nada que estirar: se sigue leyendo
       else {
-        const base = Math.round(wanted / step), goal = Math.round((natural - before) / step), length = Math.round(before / step), n = small.length; let best = -Infinity, pick = 0;
-        for (let d = -reach; d <= reach; d++) {
-          let s = 0, e = 1e-9; const start = base + d - length;
-          for (let k = 0; k < length; k += 2) { const a = small[wrap(goal + k, n)], b = small[wrap(start + k, n)]; s += a * b; e += b * b; }
-          const score = s / Math.sqrt(e) * (1 - 0.15 * Math.abs(d) / reach);
-          if (score > best) { best = score; pick = d; }
-        }
+        const base = Math.round(wanted / step), goal = Math.round((natural - before) / step), length = Math.round(before / step); let best = -Infinity, pick = 0;
+        for (let d = -reach; d <= reach; d++) { const score = likeness(small, goal, base + d - length, length, 2) * (1 - 0.15 * Math.abs(d) / reach); if (score > best) { best = score; pick = d; } }
         let fine = -Infinity; const rough = (base + pick) * step, begin = Math.round(natural - before);
-        for (let d = -step; d <= step; d++) { let s = 0, e = 1e-9; for (let k = 0; k < before; k += 3) { const a = mono[wrap(begin + k, size)], b = mono[wrap(rough + d - before + k, size)]; s += a * b; e += b * b; } if (s / Math.sqrt(e) > fine) { fine = s / Math.sqrt(e); centre = rough + d; } }
+        for (let d = -step; d <= step; d++) { const score = likeness(mono, begin, rough + d - before, before, 3); if (score > fine) { fine = score; centre = rough + d; } }
       }
     }
     from = centre = Math.round(centre);
-    for (const [c, x] of channels.entries()) {
-      const y = out[c];
-      for (let k = -before; k < after; k++) y[wrap(at + k, frames)] += x[wrap(centre + k, size)] * (0.5 + 0.5 * Math.cos(Math.PI * k / (k < 0 ? before : after)));
-    }
+    for (const [c, x] of channels.entries()) lay(out[c], at, x, centre, fade(before), fade(after));
   }
   return out;
 }

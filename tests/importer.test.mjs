@@ -27,6 +27,14 @@ test('un sonido sin ritmo ocupa los compases que más se le parecen, sin cambiar
 
 test('una canción larga entra como base, desde su primer golpe y por bloques de cuatro compases', () => { const l = describeLoop([beat(88, 61, { from: 0.15 })], SR, { title: 'x', row: 'acordes', song }); assert.equal(l.long, true); assert.equal(l.bars, 20); near(l.from, 0.15, 0.02); near(l.seconds, 20 * 240 / 88, 0.05); });
 
+test('de una música pedida a un tempo se quedan sus primeros compases, sin el final que se apaga', () => {
+  const four = 960 / 90.4, x = beat(90.4, 16, { from: 0.06 }); for (let i = Math.round((0.06 + four) * SR); i < x.length; i++) x[i] *= Math.exp(-(i / SR - 0.06 - four) * 3);
+  const l = describeLoop([x], SR, { row: 'bateria', song, asked: { bpm: 90, bars: 4 } }); assert.equal(l.bars, 4); near(l.from, 0.06, 0.02); near(l.seconds, four, 0.04); assert.equal(l.long, undefined);
+  const short = new Float32Array(16 * SR); short.set(beat(90, 6)); const s = describeLoop([short], SR, { row: 'bateria', song, asked: { bpm: 90, bars: 4 } }); assert.equal(s.bars, 2, 'solo hay música para dos'); near(s.seconds, 480 / 90, 0.04);
+});
+
+test('una base pedida a un tempo lento no se toma por una del doble de rápida', () => { const l = describeLoop([beat(62, 61, { from: 0.1 })], SR, { row: 'acordes', song, asked: { bpm: 62 } }); assert.equal(l.long, true); assert.equal(l.bars, 12); near(l.seconds, 12 * 240 / 62, 0.2); const brief = describeLoop([beat(120, 30)], SR, { row: 'acordes', song, asked: { bpm: 120 } }); assert.equal(brief.long, true, 'una base es una base aunque llegue corta'); assert.equal(brief.bars, 12); });
+
 test('el tono: del título, o adivinado; lo creado para este tema se da por bueno si encaja', () => {
   const chord = (notes, s = 4) => { const all = notes.map((n) => sine(hz(n), s, SR, 0.2)); return all[0].map((_, i) => all.reduce((a, x) => a + x[i], 0)); };
   assert.equal(describeLoop([chord([57, 60, 64])], SR, { title: 'Piano Em 120 bpm', row: 'acordes', song }).root, 4); assert.equal(describeLoop([chord([57, 60, 64])], SR, { title: 'Piano C major', row: 'acordes', song }).root, 9, 'Do mayor es La menor');
@@ -36,7 +44,13 @@ test('el tono: del título, o adivinado; lo creado para este tema se da por buen
 test('al traer un sonido se guarda su audio y queda listo para un cuadro o para un pad', async () => {
   const audio = new Map(), library = { addAudio: async (a) => { audio.set('a1', a); return 'a1'; }, addSound: async (s) => ({ ...s, id: 'mio-1', audio: 'a2' }) }, bytes = new ArrayBuffer(8), importer = createImporter({ library, decode: async () => ({ channels: [beat(120, 4)], sr: SR }), getSong: () => song });
   const loop = await importer.toLoop({ bytes, mime: 'audio/wav' }, { row: 'percusion', title: 'Congas', name: 'Congas', source: 'archivo' }); assert.equal(loop.kind, 'audio'); assert.equal(loop.audio, 'a1'); assert.equal(loop.bars, 2); assert.equal(loop.name, 'Congas'); assert.equal(audio.get('a1').bytes, bytes);
-  const whole = await importer.toLoop({ bytes }, { row: 'percusion', name: 'IA', whole: 4, tuned: true }); assert.equal(whole.bars, 4); assert.equal(whole.seconds, 4);
+  const whole = await importer.toLoop({ bytes }, { row: 'percusion', name: 'IA', whole: 4 }); assert.equal(whole.bars, 4); assert.equal(whole.seconds, 4);
+  const cut = await importer.toLoop({ bytes }, { row: 'percusion', name: 'IA', asked: { bpm: 118, bars: 1 } }); assert.equal(cut.bars, 1); near(cut.seconds, 2, 0.03); assert.equal(cut.asked, undefined);
   const sound = await importer.toSound({ bytes, mime: 'audio/wav' }, { name: 'Golpe', icon: 'drum' }); assert.equal(sound.name, 'Golpe'); assert.ok(sound.seconds > 3 && sound.gain > 0);
   const deaf = createImporter({ library, decode: async () => ({ channels: [new Float32Array(SR)], sr: SR }), getSong: () => song }); await assert.rejects(deaf.toSound({ bytes }, { name: 'x' }), /no se oye nada/); const broken = createImporter({ library, decode: async () => { throw new Error('x'); }, getSong: () => song }); await assert.rejects(broken.toLoop({ bytes }, { row: 'voz' }), /no puede abrir/);
+});
+
+test('lo que llega de la IA se compara con el tono en que se pidió, aunque mientras tanto se haya cambiado de tema', async () => {
+  const notes = [48, 51, 55, 60], chord = Float32Array.from({ length: 4 * SR }, (_, i) => 0.15 * notes.reduce((sum, n) => sum + Math.sin(2 * Math.PI * hz(n) * i / SR), 0)); // Do menor, sin más notas
+  for (const [root, key] of [[0, 5], [0, 7], [5, 0]]) { const importer = createImporter({ library: { addAudio: async () => 'a1' }, decode: async () => ({ channels: [chord], sr: SR }), getSong: () => ({ ...song, key }) }); assert.equal((await importer.toLoop({ bytes: new ArrayBuffer(8) }, { row: 'acordes', name: 'IA', whole: 4, root })).root, root, `pedido en ${root}, ahora en ${key}`); }
 });

@@ -81,7 +81,7 @@ export function createVenice({ getKey, fetch = (...a) => globalThis.fetch(...a),
   /** Los modelos de música, efectos y voz que Venice ofrece ahora mismo. */
   async function models() {
     const { data } = await (await call('/models?type=music', { needsKey: false })).json();
-    return data.filter(({ model_spec: s }) => !s.offline && !s.voice_changer).map(({ id, model_spec }) => ({ id, ...model_spec }));
+    return data.filter(({ model_spec: s }) => !s.offline && !s.voice_changer).map(({ id, created, model_spec }) => ({ id, created, ...model_spec }));
   }
 
   /** Precio en dólares, o null si no se puede saber. */

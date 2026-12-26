@@ -32,7 +32,7 @@ import { toast } from './ui/toast.js';
 import { openTempo, openTone } from './ui/tune.js';
 import { createVisor } from './ui/visor.js';
 
-const settings = loadSettings({ volume: 90, mix: false, snap: false, awake: true, headphones: false, delay: null, voiceBars: 4, voiceEffect: 'normal', pane: 'a', venice: '', freesound: '', installHint: true });
+const settings = loadSettings({ volume: 90, mix: false, snap: false, awake: true, headphones: false, delay: null, voiceBars: 4, voiceEffect: 'normal', pane: 'a', models: {}, venice: '', freesound: '', installHint: true });
 const external = !$('meta[name=compas-vista-previa]'); // la vista previa no puede salir a internet ni usar el micrófono
 const json = async (file) => { const r = await fetch(file); if (!r.ok) throw new Error(file); return r.json(); };
 

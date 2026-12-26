@@ -14,7 +14,7 @@ Para hacer música con los dedos sin saber música: montar una base, soltar samp
 - **Hacer loops**: marcando casillas, tocando los samples, con la voz, con IA, buscando en bancos o desde un archivo.
 - **Samples** que se sueltan al instante y **efectos** que duran mientras se aprietan.
 - **Voz**: se graba a compás y se puede afinar, hacer robot, grave, aguda, coro, eco o radio. La toma original se guarda siempre.
-- **Con IA (Venice)**: loops, samples, frases y bases enteras; el precio se ve antes de crear.
+- **Con IA (Venice)**: loops, samples, frases y bases enteras; el precio se ve antes de crear y el modelo se puede elegir.
 - **Grabar** lo que se toca y compartirlo como audio. Varios temas guardados y copia para llevarlos a otro dispositivo.
 
 ## Decisiones
@@ -26,6 +26,7 @@ Para hacer música con los dedos sin saber música: montar una base, soltar samp
 - **Volúmenes igualados por sonoridad**: cada loop sale a la sonoridad de su fila, también los grabados, buscados o creados.
 - **Los samples suenan al apoyar el dedo**, sin esperar al compás (en *Ajustes* se puede pedir que esperen). iOS solo deja despertar el audio al soltar el dedo, así que el primer toque suena entonces.
 - **Encargar a la IA cuesta dinero**: el recibo se guarda antes de esperar y un encargo nunca se repite solo. Si se cierra la app, al volver se recoge lo ya pagado.
+- **El modelo lo elige quien crea.** La lista sale de Venice en cada momento y la app solo pone el orden y una nota de los que conoce. A cada uno se le pide solo lo que admite (Venice rechaza la petición si sobra un campo) y, si no cierra el loop él mismo, se le piden cuatro compases y unos segundos más, y se corta al llegar. Si la lista no llega, se usa el recomendado; nunca se cambia por su cuenta un modelo elegido.
 - **Todo lo que se graba, se busca o se crea pasa por el mismo camino**: se mide su tempo y su tonalidad, se estira o se corta a compases justos y se iguala de volumen.
 - Instrumentos y samples libres (CC0, y CC BY con su crédito en *Ajustes*). De lo hecho con IA, dentro de la app solo van siete frases cortas de Kokoro, que es libre. Lo que se crea con Venice es de quien lo crea y no se reparte con la app.
 
@@ -45,7 +46,7 @@ Para hacer música con los dedos sin saber música: montar una base, soltar samp
 | `js/listen.js`, `js/tap.js`, `js/session.js`, `js/mp3.js`, `js/press-worker.js` | grabar lo que se toca y dejarlo en MP3 |
 | `js/songs.js`, `js/library.js`, `js/samples.js`, `js/store.js`, `js/backup.js` | temas, samples propios, deshacer, guardado y copias |
 | `js/table.js`, `js/places.js`, `js/shelf.js` | poner, mover y quitar cosas; dónde cae lo nuevo; samples a mano para sonar al instante |
-| `js/venice.js`, `js/ai.js`, `js/maker.js` | encargos a Venice: qué se pide, cuánto cuesta y recogerlo |
+| `js/venice.js`, `js/ai.js`, `js/models.js`, `js/maker.js` | encargos a Venice: qué modelos hay, qué se pide, cuánto cuesta y recogerlo |
 | `js/banks.js`, `js/finder.js`, `js/translate.js`, `js/importer.js` | buscar en bancos de sonidos en español y convertir lo encontrado en loop o sample |
 | `js/offline.js`, `sw.js` | funcionar sin conexión |
 | `js/press.js`, `js/preview.js` | cuándo un toque lanza un sonido; oír un resultado antes de añadirlo |
