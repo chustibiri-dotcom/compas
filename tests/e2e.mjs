@@ -260,6 +260,13 @@ test('lo escrito se borra con un toque, para escribir otra cosa', IPHONE, async 
   assert.equal(await page.inputValue('#prompt'), ''); assert.equal(await page.isDisabled('dialog .key.gold'), true); assert.equal(await page.evaluate(() => document.activeElement.id), 'prompt'); assert.equal(await wipe.isVisible(), false);
 }, { keys: { venice: 'buena' } });
 
+test('la voz elegida sigue al cambiar de idioma, y lo marcado se ve aunque quede a la derecha', IPHONE, async (page) => {
+  const seen = (group) => page.waitForFunction((group) => { const strip = document.querySelector(`dialog [aria-label="${group}"]`), on = strip?.querySelector('[aria-pressed=true]')?.getBoundingClientRect(), box = strip?.getBoundingClientRect(); return on && on.left >= box.left - 1 && on.right <= box.right + 1; }, group);
+  await padAi(page, 5, 'frase'); await chip(page, 'Voz de hombre', 'Charon').tap(); await chip(page, 'Cómo lo dice', 'Con maldad').tap(); await page.tap('dialog [aria-label=Idioma] [data-value=en]'); await page.waitForFunction(() => /Americano/.test(document.querySelector('dialog .body').textContent));
+  assert.equal(await page.locator('dialog [aria-label="Voz de hombre"] [aria-pressed=true]').textContent(), 'Charon · grave'); await seen('Voz de hombre'); await seen('Cómo lo dice');
+  await chip(page, 'Voz de mujer', 'Leda').tap(); await page.tap('dialog [aria-label=Idioma] [data-value=es]'); await page.waitForFunction(() => /De España/.test(document.querySelector('dialog .body').textContent)); assert.equal(await page.locator('dialog [aria-label="Voz de hombre"] [aria-pressed=true]').textContent(), 'Charon · grave', 'cada idioma recuerda la suya');
+}, { keys: { venice: 'buena' } });
+
 test('mirar «otra versión» y cerrar sin crearla no cambia lo que se estaba escribiendo', IPHONE, async (page) => {
   await padAi(page, 5, 'frase'); await page.fill('#prompt', '¡Manos arriba!'); await chip(page, 'Cómo lo dice', 'Gritando').tap(); await page.tap('dialog .key.gold'); await version(page, 1); await page.keyboard.press('Escape'); await closed(page);
   await padAi(page, 6, 'frase'); await page.fill('#prompt', 'a medio escribir'); await chip(page, 'Cómo lo dice', 'Susurrando').tap(); await page.fill('#how', 'muy lento'); await page.keyboard.press('Escape'); await closed(page);

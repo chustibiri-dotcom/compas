@@ -1,6 +1,6 @@
 // Hace que Compás funcione sin conexión.
 // VERSION y SHELL los escribe «npm run preparar»; no se tocan a mano.
-const VERSION = 'cabc41d521e3';
+const VERSION = '5f81af54b0b2';
 const SHELL = [
  "./",
  "manifest.webmanifest",
