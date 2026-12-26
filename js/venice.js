@@ -16,6 +16,7 @@ const MESSAGES = {
   network: 'No hay conexión con Venice.',
   request: 'Venice no ha aceptado la petición.',
   slow: 'Venice está tardando más de lo normal. El sonido sigue en marcha.',
+  silent: 'Este modelo no contesta. Prueba otra vez o con otro modelo.',
 };
 const BY_STATUS = { 400: 'request', 401: 'key', 402: 'balance', 403: 'forbidden', 404: 'expired', 408: 'busy', 422: 'content', 429: 'limit', 502: 'busy', 503: 'busy', 504: 'busy' };
 
@@ -24,6 +25,7 @@ export class VeniceError extends Error {
 }
 
 const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
+const PATIENCE = 75000, TRIES = 3; // milésimas que se espera a una voz, y veces que se pide si Venice está lleno
 
 /** Nombre corto para un botón: sin artículo delante ni palabras sueltas al final. */
 export function shortName(text) {
@@ -70,7 +72,7 @@ export function createVenice({ getKey, fetch = (...a) => globalThis.fetch(...a),
       });
     } catch (error) {
       if (error.name === 'AbortError') throw error;
-      throw new VeniceError('network');
+      throw new VeniceError(error.name === 'TimeoutError' ? 'silent' : 'network');
     }
     if (response.ok) return response;
     const kind = BY_STATUS[response.status] ?? 'server';
@@ -78,10 +80,23 @@ export function createVenice({ getKey, fetch = (...a) => globalThis.fetch(...a),
     throw new VeniceError(kind, detail);
   }
 
-  /** Los modelos de música, efectos y voz que Venice ofrece ahora mismo. */
+  /** Los modelos de música, efectos y voz que Venice ofrece ahora mismo. `now`: contestan al momento, sin encargo. */
   async function models() {
-    const { data } = await (await call('/models?type=music', { needsKey: false })).json();
-    return data.filter(({ model_spec: s }) => !s.offline && !s.voice_changer).map(({ id, created, model_spec }) => ({ id, created, ...model_spec }));
+    const list = async (type) => (await (await call(`/models?type=${type}`, { needsKey: false })).json()).data.filter(({ model_spec: s }) => !s.offline && !s.voice_changer).map(({ id, created, model_spec }) => ({ id, created, ...model_spec }));
+    const [made, spoken] = await Promise.all([list('music'), list('tts')]), twice = new Set(spoken.map((m) => `${m.id}-studio`));
+    return [...made.filter((m) => !twice.has(m.id)), ...spoken.map((m) => ({ ...m, now: true }))];
+  }
+
+  /** Dice una frase y devuelve el audio. Solo se insiste si Venice está lleno: entonces no la ha dicho ni la ha cobrado. */
+  async function speak(body) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const response = await call('/audio/speech', { body, signal: AbortSignal.timeout?.(PATIENCE) }), mime = (response.headers.get('content-type') ?? '').split(';')[0];
+        if (!/^(audio|application\/octet)/.test(mime)) throw new VeniceError('server');
+        return { bytes: await response.arrayBuffer(), mime };
+      } catch (error) { if (attempt >= TRIES || !['limit', 'busy'].includes(error.kind)) throw error; }
+      await wait(2000 * attempt);
+    }
   }
 
   /** Precio en dólares, o null si no se puede saber. */
@@ -151,5 +166,5 @@ export function createVenice({ getKey, fetch = (...a) => globalThis.fetch(...a),
     return { usd: (b.USD ?? 0) + (b.BUNDLED_CREDITS ?? 0), diem: b.DIEM ?? 0, allowed: data?.accessPermitted !== false };
   }
 
-  return { models, quote, queue, collect, finish, ask, balance };
+  return { models, speak, quote, queue, collect, finish, ask, balance };
 }

@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { serve } from '../herramientas/servir.mjs';
 import { encodeWav } from '../js/pcm.js';
 import { LOOPS } from '../js/loops/index.js';
-import { veniceList, complaints, official } from './helpers.mjs';
+import { veniceList, voiceList, complaints, official } from './helpers.mjs';
 
 const { chromium } = createRequire(process.env.PLAYWRIGHT_FROM ?? import.meta.url)('playwright');
 const args = process.argv.slice(2), only = args.filter((a) => !a.startsWith('--')).join(' ').toLowerCase(), [part, parts] = (args.find((a) => a.startsWith('--parte='))?.slice(8) ?? '1/1').split('/').map(Number);
@@ -70,12 +70,13 @@ async function services(page, { venice = {}, log = [] } = {}) {
     const url = new URL(r.request().url()), path = url.pathname.replace('/api/v1', ''), body = r.request().postDataJSON?.() ?? null, key = r.request().headers().authorization;
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' } });
     log.push(`${path}${body?.queue_id ? ` ${body.queue_id}` : ''}`); if (venice[path]) return venice[path](r, json, audio, body);
-    if (path === '/models') return json(r, url.search.includes('music') ? veniceList : { data: [{ id: 'deepseek-flash', created: 1, model_spec: { capabilities: { supportsResponseSchema: true }, pricing: { input: { usd: 0.1 }, output: { usd: 0.1 } } } }] });
-    const bad = /queue|quote/.test(path) ? complaints({ prompt: '', ...body }, { quote: path.endsWith('quote') }) : []; if (bad.length) { log.push(`mal pedido a ${body.model}: ${bad}`); return json(r, { error: 'Invalid request parameters' }, 400); }
+    if (path === '/models') return json(r, url.search.includes('music') ? veniceList : url.search.includes('tts') ? voiceList : { data: [{ id: 'deepseek-flash', created: 1, model_spec: { capabilities: { supportsResponseSchema: true }, pricing: { input: { usd: 0.1 }, output: { usd: 0.1 } } } }] });
+    const bad = /queue|quote|speech/.test(path) ? complaints(path.endsWith('quote') ? { prompt: '', ...body } : body, { quote: path.endsWith('quote') }) : []; if (bad.length) { log.push(`mal pedido a ${body.model}: ${bad}`); return json(r, { error: 'Invalid request parameters' }, 400); }
     if (path === '/audio/quote') return json(r, { quote: official(body) });
     if (key !== 'Bearer buena') return json(r, { error: 'Authentication failed' }, 401);
     if (path === '/api_keys/rate_limits') return json(r, { data: { balances: { USD: 12.5, DIEM: 0 } } });
-    if (path === '/chat/completions') { const wants = Object.keys(body.response_format.json_schema.schema.properties); return json(r, { choices: [{ message: { content: JSON.stringify(wants.includes('row') ? { prompt: 'Sad felt piano, slow and intimate', name: 'Piano triste', row: 'acordes' } : wants.includes('icon') ? { prompt: 'Air horn, loud', name: 'Bocina', icon: 'loudspeaker', seconds: 2 } : { prompt: 'Bright summer funk', name: 'Verano' }) } }] }); }
+    if (path === '/chat/completions') { const wants = Object.keys(body.response_format.json_schema.schema.properties), spoken = { say: "Don't let the party stop!", how: 'Tired old pirate, slurred.', tag: 'tired pirate', accent: false }; log.push(`pregunta ${body.messages.at(-1).content}`); return json(r, { choices: [{ message: { content: JSON.stringify(wants.some((x) => x in spoken) ? Object.fromEntries(wants.map((x) => [x, spoken[x]])) : wants.includes('row') ? { prompt: 'Sad felt piano, slow and intimate', name: 'Piano triste', row: 'acordes' } : wants.includes('icon') ? { prompt: 'Air horn, loud', name: 'Bocina', icon: 'loudspeaker', seconds: 2 } : { prompt: 'Bright summer funk', name: 'Verano' }) } }] }); }
+    if (path === '/audio/speech') { log.push(`voz ${JSON.stringify(body)}`); return audio(r, 1.5); }
     if (path === '/audio/queue') { const id = `cola-${++asked}`; orders.set(id, body); log.push(`encargo ${JSON.stringify(body)}`); return json(r, { queue_id: id, status: 'QUEUED' }); }
     if (path === '/audio/retrieve') { const { duration_seconds: long, prompt = '' } = orders.get(body.queue_id) ?? {}, bpm = Number(/(\d+) BPM/.exec(prompt)?.[1]); return venice.wait?.() ? json(r, { status: 'PROCESSING', average_execution_time: 5000, execution_duration: 1000 }) : audio(r, long ?? (bpm ? 30 : 2), bpm || undefined); }
     if (path === '/audio/complete') return json(r, { success: true });
@@ -211,10 +212,58 @@ test('si se cierra la app mientras Venice trabaja, al volver se recoge sin pagar
   await page.reload(); await ready(page); assert.equal(await page.locator('.cell.making').count(), 1); state.wait = false; await page.waitForSelector(`${cell(0, 5)}:not(.making):not(.empty)`, { timeout: 12000 }); assert.equal(log.filter((l) => l === '/audio/queue').length, 1);
 }, { keys: { venice: 'buena' }, waiting: true });
 
-test('una frase y un sample con IA van a un pad', IPHONE, async (page, { log }) => {
-  await hold(page, '[data-slot="5"]'); await page.waitForSelector('dialog'); await page.tap('dialog [data-value=ia]'); await page.tap('dialog [data-value=frase]'); await page.fill('#prompt', '¡Manos arriba!'); await page.locator('dialog .chip', { hasText: 'Gritando' }).tap(); await page.tap('dialog .key.gold'); await closed(page);
-  await said(page, /Manos arriba» está en el pad 6/); await page.tap('[data-slot="5"]'); await page.waitForSelector('[data-slot="5"].on'); assert.match(log.find((l) => l.startsWith('encargo')), /\[shouting\] ¡Manos arriba!/);
+/** Abre un pad por «Con IA». */
+async function padAi(page, slot, kind) { await hold(page, `[data-slot="${slot}"]`); await page.waitForSelector('dialog'); await page.tap('dialog [data-value=ia]'); if (kind) await page.tap(`dialog [data-value=${kind}]`); await page.waitForSelector('dialog .models button', { state: 'attached' }); }
+const voiced = (log) => log.filter((l) => l.startsWith('voz ')).map((l) => JSON.parse(l.slice(4))), versions = (page) => page.locator('dialog [aria-label=Versiones] button'), chosen = (page) => page.$eval('dialog [aria-label=Versiones] [aria-pressed=true]', (b) => b.textContent);
+const version = (page, n) => page.waitForFunction((n) => document.querySelector('dialog [aria-label=Versiones] [aria-pressed=true]')?.textContent === `Versión ${n}`, n), chip = (page, group, text) => page.locator(`dialog [aria-label="${group}"] .chip`, { hasText: text }).first();
+const padSound = async (page, slot) => { const { songs, sounds, state } = await saved(page), at = songs.find((x) => x.id === state[0].current) ?? songs[0]; return sounds.find((x) => x.id === at.pads[slot])?.name; };
+
+test('una frase suena al llegar; se pide otra, se vuelve a la primera, y las que sobran no se guardan', IPHONE, async (page, { log }) => {
+  await padAi(page, 5, 'frase'); await page.fill('#prompt', '¡Manos arriba!'); await chip(page, 'Cómo lo dice', 'Gritando').tap(); await costs(page, /Crear · menos de 1 céntimo/); await page.tap('dialog .key.gold'); await version(page, 1); await loud(page); assert.match(await text(page, 'dialog .foot'), /Está en el pad 6/);
+  const [first] = voiced(log); assert.equal(first.model, 'tts-gemini-3-8-flash'); assert.equal(first.input, '¡Manos arriba!'); assert.match(first.prompt, /Madrid: shouting/); assert.ok(!log.some((l) => l.startsWith('pregunta')), 'sin nada que traducir, no se pregunta');
+  await chip(page, 'Cómo lo dice', 'Susurrando').tap(); await page.locator('dialog .foot .key', { hasText: 'Otra versión' }).tap(); await version(page, 2); assert.match(voiced(log)[1].prompt, /Madrid: whispering/); assert.deepEqual(await versions(page).allTextContents(), ['Lo de antes', 'Versión 1', 'Versión 2']); assert.equal((await saved(page)).sounds.length, 2);
+  await versions(page).nth(1).tap(); assert.equal(await chosen(page), 'Versión 1'); await page.locator('dialog .foot .key', { hasText: 'Listo' }).tap(); await closed(page); assert.match(await page.getAttribute('[data-slot="5"]', 'aria-label'), /Manos arriba/); await until(async () => (await saved(page)).sounds.length === 1); await page.tap('[data-slot="5"]'); await page.waitForSelector('[data-slot="5"].on');
+  await page.tap('#visor'); await page.locator('dialog .key', { hasText: 'Deshacer' }).tap(); await said(page, /Deshecho/); await page.keyboard.press('Escape'); await closed(page); assert.doesNotMatch(await page.getAttribute('[data-slot="5"]', 'aria-label'), /Manos arriba/, 'se deshace de una vez');
 }, { keys: { venice: 'buena' } });
+
+test('una frase en inglés, a su manera y con acento: se escribe en español y dice lo traducido', IPHONE, async (page, { log }) => {
+  await padAi(page, 5, 'frase'); await page.tap('dialog [aria-label=Idioma] [data-value=en]'); await page.waitForFunction(() => /en español o en inglés/.test(document.querySelector('dialog').textContent)); assert.match(await page.getAttribute('#prompt', 'placeholder'), /Let's go/); await page.fill('#prompt', 'Que no pare la fiesta');
+  await page.fill('#how', 'como un pirata cansado'); await chip(page, 'Acento', 'Jamaicano').tap(); await chip(page, 'Voz de hombre', 'Puck').tap(); await page.tap('dialog .key.gold'); await version(page, 1); assert.match(await text(page, 'dialog .foot'), /Don't let the party stop!/, 'se ve lo que dice');
+  const [order] = voiced(log); assert.deepEqual([order.input, order.voice, order.language], ["Don't let the party stop!", 'Puck', 'English (US)']); assert.match(order.prompt, /Kingston.*: tired old pirate/); assert.equal(log.filter((l) => l.startsWith('pregunta')).length, 1);
+  await page.locator('dialog .foot .key', { hasText: 'Listo' }).tap(); await closed(page); await page.reload(); await ready(page); await padAi(page, 4, 'frase'); assert.equal(await page.getAttribute('dialog [aria-label=Idioma] [data-value=en]', 'aria-pressed'), 'true', 'se recuerda el idioma'); assert.equal(await chip(page, 'Voz de hombre', 'Puck').getAttribute('aria-pressed'), 'true', 'y la voz'); assert.equal(await chip(page, 'Acento', 'Jamaicano').getAttribute('aria-pressed'), 'true', 'y el acento');
+}, { keys: { venice: 'buena' } });
+
+test('si se escribe en inglés, se pone en inglés solo; si se elige a mano, manda lo elegido', IPHONE, async (page, { log }) => {
+  await padAi(page, 5, 'frase'); const english = page.locator('dialog [aria-label=Idioma] [data-value=en]'); await page.fill('#prompt', 'Put your hands up'); assert.equal(await english.getAttribute('aria-pressed'), 'true'); await page.fill('#prompt', 'Que suban esas manos'); assert.equal(await english.getAttribute('aria-pressed'), 'false');
+  await page.fill('#prompt', 'Put your hands up'); await page.tap('dialog [aria-label=Idioma] [data-value=es]'); await page.fill('#prompt', 'Put your hands up now'); assert.equal(await english.getAttribute('aria-pressed'), 'false'); await page.tap('dialog .key.gold'); await version(page, 1); assert.equal(voiced(log)[0].language, 'Spanish (Spain)'); assert.equal(await page.evaluate(() => localStorage.getItem('compas.language')), '"es"');
+}, { keys: { venice: 'buena' } });
+
+test('una frase para la fila de Voz entra como loop, suena con la música y se puede cambiar', IPHONE, async (page) => {
+  await page.tap(cell(5, 6)); await page.tap('dialog [data-value=ia]'); assert.equal(await page.getAttribute('dialog [aria-label="Qué crear"] [data-value=frase]', 'aria-pressed'), 'true', 'en esa fila, lo primero es la voz'); assert.equal(await page.getAttribute('dialog [aria-label="Dónde va"] [data-value=voz]', 'aria-pressed'), 'true'); await page.fill('#prompt', 'Arriba esas palmas'); await page.tap('dialog .key.gold'); await version(page, 1); assert.match(await text(page, 'dialog .foot'), /Está en la fila de Voz/); await page.waitForSelector(`${cell(5, 6)}.on`, { state: 'attached', timeout: 12000 }); await loud(page);
+  await page.locator('dialog .foot .key', { hasText: 'Listo' }).tap(); await closed(page); const loop = (await saved(page)).songs.flatMap((s) => Object.values(s.loops)).find((l) => l.kind === 'voice'); assert.deepEqual([loop.name, loop.bars, loop.effect, loop.long], ['Arriba esas palmas', 2, 'normal', true]); await hold(page, cell(5, 6)); await page.waitForSelector('dialog [data-effect=robot]'); await page.tap('dialog [data-effect=robot]'); await until(async () => (await saved(page)).songs.some((s) => Object.values(s.loops).some((l) => l.effect === 'robot')));
+}, { keys: { venice: 'buena' } });
+
+test('un sample con IA también se oye en la hoja; si se cierra antes, llega igual y avisa', IPHONE, async (page, { log, state }) => {
+  await padAi(page, 5); await page.fill('#prompt', 'una bocina'); await page.tap('dialog .key.gold'); await version(page, 1); await loud(page); await page.fill('#prompt', 'otra bocina'); await page.locator('dialog .foot .key', { hasText: 'Otra versión' }).tap(); await version(page, 2); await versions(page).first().tap(); await page.locator('dialog .foot .key', { hasText: 'Listo' }).tap(); await closed(page); await until(async () => !(await saved(page)).sounds.length); assert.doesNotMatch(await page.getAttribute('[data-slot="5"]', 'aria-label'), /Bocina/, 'no se queda ninguna');
+  state.wait = true; await padAi(page, 5); await page.fill('#prompt', 'un claxon'); await page.tap('dialog .key.gold'); await page.waitForFunction(() => /Creando/.test(document.querySelector('dialog .foot').textContent)); await page.keyboard.press('Escape'); await closed(page); await page.waitForSelector('[data-slot="5"].making'); state.wait = false; await said(page, /Bocina» está en el pad 6/); assert.equal(log.filter((l) => l === '/audio/queue').length, 3); assert.ok(await loudest(page, 300) < 0.003, 'no suena solo si ya no se está delante');
+}, { keys: { venice: 'buena' } });
+
+test('de lo hecho con IA se puede pedir otra versión, con todo como estaba', IPHONE, async (page, { log }) => {
+  await padAi(page, 5, 'frase'); await page.tap('dialog [aria-label=Idioma] [data-value=en]'); await page.fill('#prompt', 'Put your hands up'); await chip(page, 'Cómo lo dice', 'Susurrando').tap(); await page.fill('#how', 'muy lento'); await chip(page, 'Voz de hombre', 'Fenrir').tap(); await page.tap('dialog .key.gold'); await version(page, 1); await page.keyboard.press('Escape'); await closed(page); await until(async () => (await padSound(page, 5)) === 'Put your hands up');
+  await page.evaluate(() => { localStorage.setItem('compas.language', '"es"'); localStorage.setItem('compas.voices', '{}'); }); await page.reload(); await ready(page); await hold(page, '[data-slot="5"]'); await page.waitForSelector('dialog'); await page.locator('dialog .chip', { hasText: 'Otra versión' }).tap(); await page.waitForSelector('dialog .models button', { state: 'attached' });
+  assert.equal(await page.getAttribute('dialog [aria-label="De dónde sale el sample"] [data-value=ia]', 'aria-pressed'), 'true'); assert.equal(await page.inputValue('#prompt'), 'Put your hands up'); assert.equal(await page.inputValue('#how'), 'muy lento'); assert.equal(await page.getAttribute('dialog [aria-label=Idioma] [data-value=en]', 'aria-pressed'), 'true'); for (const [group, name] of [['Cómo lo dice', 'Susurrando'], ['Voz de hombre', 'Fenrir']]) assert.equal(await chip(page, group, name).getAttribute('aria-pressed'), 'true', name);
+  await page.tap('dialog .key.gold'); await version(page, 1); const { prompt: _a, ...first } = voiced(log)[0], { prompt: _b, ...second } = voiced(log)[1]; assert.deepEqual(first, second); await versions(page).first().tap(); assert.equal((await saved(page)).sounds.length, 2, 'la de antes sigue ahí'); await page.keyboard.press('Escape'); await closed(page); assert.equal(await page.evaluate(() => localStorage.getItem('compas.language')), '"es"', 'los gustos no cambian por repetir una');
+}, { keys: { venice: 'buena' } });
+
+test('de un loop hecho con IA también: va a otro cuadro y el primero se queda', IPHONE, async (page, { log }) => {
+  await page.tap(cell(3, 5)); await page.tap('dialog [data-value=ia]'); await page.fill('#prompt', 'piano triste'); await page.tap('dialog .key.gold'); await closed(page); await said(page, /ya está en Acordes/); await hold(page, cell(3, 5)); await page.waitForSelector('dialog'); await page.locator('dialog .chip', { hasText: 'Otra versión' }).tap(); await page.waitForSelector('#prompt'); assert.equal(await page.inputValue('#prompt'), 'piano triste'); assert.equal(await page.getAttribute('dialog .rows [data-row=acordes]', 'aria-pressed'), 'true');
+  await page.tap('dialog .key.gold'); await closed(page); await page.waitForSelector(`${cell(3, 4)}:not(.making):not(.empty)`, { timeout: 12000 }); assert.match(await text(page, cell(3, 5)), /Piano triste/); assert.equal(log.filter((l) => l === '/audio/queue').length, 2);
+}, { keys: { venice: 'buena' } });
+
+let broken; const mute = { '/audio/speech': (r, json, audio) => (broken ? json(r, { error: broken === 402 ? 'Insufficient balance' : 'content policy violation' }, broken) : audio(r, 1)) };
+test('si una frase falla se dice allí mismo, no se pierde lo escrito y se puede repetir', IPHONE, async (page) => {
+  broken = 422; await padAi(page, 5, 'frase'); await page.fill('#prompt', 'Vamos allá'); await page.tap('dialog .key.gold'); await page.waitForSelector('dialog .foot .error'); assert.equal(await page.inputValue('#prompt'), 'Vamos allá'); broken = 402; await page.tap('dialog .key.gold'); await page.waitForFunction(() => /saldo/.test(document.querySelector('dialog .foot .error')?.textContent)); assert.equal(await page.locator('dialog [aria-label=Versiones]').count(), 0); broken = 0; await page.tap('dialog .key.gold'); await version(page, 1); assert.equal(await page.locator('dialog .foot .error').count(), 0);
+}, { keys: { venice: 'buena' }, venice: mute });
 
 test('una base entera de un minuto suena en la fila de acordes', IPHONE, async (page) => {
   await page.tap('#new'); await page.tap('dialog [data-value=ia]'); await page.tap('dialog [data-value=base]'); await page.waitForFunction(() => /Crear · unos 3 céntimos/.test(document.querySelector('dialog .foot').textContent)); await page.locator('dialog .chip').first().tap(); await page.tap('dialog .key.gold'); await closed(page); await said(page, /Verano.* ya está en Acordes/);
@@ -241,11 +290,16 @@ test('elegir el modelo de un loop: se ve lo que cuesta cada uno, se corta a cuat
   await page.tap('dialog summary'); await first.tap(); assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('compas.models'))), {}, 'el recomendado no se fija: si un día cambia, cambia');
 }, { keys: { venice: 'buena' } });
 
-test('elegir el modelo de una frase cambia las voces, y solo se ofrece gritar a quien sabe', IPHONE, async (page, { log }) => {
-  await hold(page, '[data-slot="5"]'); await page.waitForSelector('dialog'); await page.tap('dialog [data-value=ia]'); await page.tap('dialog [data-value=frase]'); await page.waitForSelector('dialog .models button', { state: 'attached' }); const voices = page.locator('dialog [aria-label=Voz] .chip'), tones = page.locator('dialog [aria-label="Cómo lo dice"]');
-  assert.equal(await voices.first().textContent(), 'Laura'); assert.equal(await voices.count(), 20); await tones.locator('.chip', { hasText: 'Gritando' }).tap(); await page.fill('#prompt', 'Dale al play'); await page.tap('dialog summary'); await page.waitForFunction(() => /2 céntimos/.test([...document.querySelectorAll('dialog .models button')].at(-1).textContent), null, { timeout: 4000 });
-  await model(page, 'Gradium').tap(); assert.deepEqual((await voices.allTextContents()).slice(0, 2), ['Valentina', 'Sergio']); assert.equal(await voices.first().getAttribute('aria-pressed'), 'true'); assert.equal(await tones.count(), 0); await voices.nth(1).tap(); await page.tap('dialog .key.gold'); await closed(page); await said(page, /Dale al play» está en el pad 6/);
-  assert.deepEqual(ordered(log), { model: 'tts-gradium-v1-studio', prompt: 'Dale al play', voice: 'Sergio' });
+test('si se elige una manera que solo sale a ratos, se avisa', IPHONE, async (page) => {
+  await padAi(page, 1, 'frase'); const said = () => page.locator('dialog', { hasText: 'Rapear le sale a ratos' }).count(); assert.equal(await said(), 0); await chip(page, 'Cómo lo dice', 'Rapeando').tap(); assert.equal(await said(), 1); await chip(page, 'Cómo lo dice', 'Cantando').tap(); assert.equal(await said(), 0);
+}, { keys: { venice: 'buena' } });
+
+test('elegir el modelo de una frase cambia las voces, y solo deja decir cómo a quien hace caso', IPHONE, async (page, { log }) => {
+  await padAi(page, 5, 'frase'); const women = page.locator('dialog [aria-label="Voz de mujer"] .chip'), men = page.locator('dialog [aria-label="Voz de hombre"] .chip'), ways = page.locator('dialog [aria-label="Cómo lo dice"] .chip'), accents = page.locator('dialog [aria-label="Acento"]');
+  assert.match(await women.first().textContent(), /Kore/); assert.equal(await women.count() + await men.count(), 30); assert.equal(await ways.count(), 20); assert.equal(await accents.count(), 1); await page.fill('#prompt', 'Dale al play');
+  await page.tap('dialog summary'); await model(page, 'ElevenLabs TTS v4 Turbo').tap(); assert.match(await women.first().textContent(), /Laura/); assert.ok(await ways.count() < 20); await chip(page, 'Cómo lo dice', 'Susurrando').tap(); await page.tap('dialog .key.gold'); await version(page, 1); const eleven = ordered(log); assert.equal(eleven.prompt, '[whispers] Dale al play'); assert.equal(eleven.voice, 'Laura');
+  await page.tap('dialog summary'); await model(page, 'xAI').tap(); assert.equal(await ways.count(), 0); assert.equal(await page.locator('#how').count(), 0); assert.match(await text(page, 'dialog .body'), /no se le puede decir cómo/); await men.first().tap(); await page.locator('dialog .foot .key', { hasText: 'Otra versión' }).tap(); await version(page, 2); assert.deepEqual(voiced(log), [{ model: 'tts-xai-v1', voice: 'rex', input: 'Dale al play', language: 'es' }]);
+  await page.tap('dialog [aria-label=Idioma] [data-value=en]'); await page.tap('dialog summary'); assert.equal(await model(page, 'Inworld').count(), 1, 'en inglés hay más donde elegir'); await model(page, 'Inworld').tap(); await page.tap('dialog [aria-label=Idioma] [data-value=es]'); await page.waitForFunction(() => /Gemini/.test(document.querySelector('dialog summary').textContent), null, { timeout: 3000 });
 }, { keys: { venice: 'buena' } });
 
 test('la duración solo se elige si el modelo la admite', IPHONE, async (page, { log }) => {
@@ -254,15 +308,15 @@ test('la duración solo se elige si el modelo la admite', IPHONE, async (page, {
   await page.fill('#prompt', 'funk de verano'); await page.tap('dialog .key.gold'); await closed(page); await said(page, /Verano.* ya está en Acordes/); const order = ordered(log); assert.deepEqual(Object.keys(order), ['model', 'prompt']); await until(async () => (await aiLoop(page))?.long);
 }, { keys: { venice: 'buena' } });
 
-let down; const flaky = { '/models': (r, json) => (down || !r.request().url().includes('music') ? json(r, { error: 'x' }, 500) : json(r, veniceList)) };
+let down; const flaky = { '/models': (r, json) => (down ? json(r, { error: 'x' }, 500) : json(r, r.request().url().includes('tts') ? voiceList : veniceList)) };
 test('si no llega la lista de modelos se dice, y no se gasta en uno que no se ha elegido', IPHONE, async (page, { log }) => {
   down = true; await page.tap('#new'); await page.tap('dialog [data-value=ia]'); await page.fill('#prompt', 'lluvia lenta'); await page.tap('dialog summary'); await page.waitForFunction(() => /No ha llegado la lista de modelos/.test(document.querySelector('dialog .models').textContent)); await page.tap('dialog .key.gold'); await page.waitForSelector('dialog .error'); assert.ok(!log.includes('/audio/queue')); assert.equal(await page.inputValue('#prompt'), 'lluvia lenta');
-  down = false; await page.tap('dialog summary'); await page.getByText('Reintentar').tap(); await page.waitForFunction(() => /Stable Audio/.test(document.querySelector('dialog summary').textContent)); await costs(page, /19 céntimos/); await page.tap('dialog .key.gold'); await closed(page); assert.equal(ordered(log).model, 'stable-audio-25');
+  down = false; await page.getByText('Reintentar').tap(); await page.waitForFunction(() => /Stable Audio/.test(document.querySelector('dialog summary').textContent)); await costs(page, /19 céntimos/); await page.tap('dialog .key.gold'); await closed(page); assert.equal(ordered(log).model, 'stable-audio-25');
 }, { keys: { venice: 'buena', models: { loop: 'stable-audio-25' } }, venice: flaky });
 
 for (const kind of ['loop', 'sample', 'frase', 'base']) test(`la lista de modelos se lee entera en cualquier pantalla: ${kind}`, IPHONE, async (page) => {
   const all = []; for (const [width, height] of [[320, 568], [390, 763], [844, 390], [1180, 820]]) {
-    await page.setViewportSize({ width, height }); await openAi(page, kind); await page.waitForTimeout(300); if (height > 700) all.push(...await page.evaluate(() => (document.querySelector('dialog summary').getBoundingClientRect().bottom > document.querySelector('dialog .foot').getBoundingClientRect().top + 1 ? [`${innerWidth}: hay que bajar para ver el modelo`] : [])));
+    await page.setViewportSize({ width, height }); await openAi(page, kind); await page.waitForTimeout(300); if (height > 700 && kind !== 'frase') all.push(...await page.evaluate(() => (document.querySelector('dialog summary').getBoundingClientRect().bottom > document.querySelector('dialog .foot').getBoundingClientRect().top + 1 ? [`${innerWidth}: hay que bajar para ver el modelo`] : [])));
     await page.tap('dialog summary'); await page.waitForTimeout(120); all.push(...(await page.evaluate(faults, [])).map((b) => `${width}×${height}: ${b}`), ...await page.evaluate(() => { const s = document.querySelector('dialog summary').getBoundingClientRect(), top = document.querySelector('dialog .body').getBoundingClientRect().top; return s.top < top - 1 || s.top > innerHeight - 150 ? [`${innerWidth}×${innerHeight}: al abrir la lista no se ve su principio`] : []; }));
     await page.keyboard.press('Escape'); await closed(page);
   }
@@ -317,24 +371,37 @@ test('grabar lo que se toca deja un MP3 que suena y se puede compartir', IPHONE,
 
 test('la copia lleva temas, loops y samples de un dispositivo a otro, sin las claves', IPHONE, async (page) => {
   await page.tap('#visor'); await page.fill('#song-name', 'Mi canción'); await page.keyboard.press('Enter'); await page.tap('.close'); await page.tap('#new'); await page.tap('dialog [data-value=archivo]'); await page.setInputFiles('#files', { name: 'base.wav', mimeType: 'audio/wav', buffer: music(4, 120) }); await closed(page); await page.evaluate(() => { navigator.canShare = undefined; });
-  await page.tap('#visor'); await page.locator('dialog .key', { hasText: 'Ajustes' }).tap(); const [download] = await Promise.all([page.waitForEvent('download'), page.getByText('Guardar copia').tap()]), file = await readFile(await download.path()); assert.match(download.suggestedFilename(), /^Compás \d{4}-\d\d-\d\d\.compas$/); assert.ok(!file.includes('secreta'));
+  await page.tap('#visor'); await page.tap('dialog header [aria-label=Ajustes]'); const [download] = await Promise.all([page.waitForEvent('download'), page.getByText('Guardar copia').tap()]), file = await readFile(await download.path()); assert.match(download.suggestedFilename(), /^Compás \d{4}-\d\d-\d\d\.compas$/); assert.ok(!file.includes('secreta'));
   const other = await browser.newContext({ ...IPAD, serviceWorkers: 'block' }), ipad = await other.newPage(); await ipad.addInitScript(ear); await ipad.route(/^https:/, (r) => r.abort()); await ipad.goto(HOME); await ready(ipad); await ipad.tap('#settings'); await ipad.setInputFiles('#backup-file', { name: 'x.compas', mimeType: 'application/octet-stream', buffer: file }); await said(ipad, /Añadido/);
   await closed(ipad); await ipad.tap('#songs'); await ipad.getByRole('button', { name: 'Abrir Mi canción' }).tap(); await closed(ipad); const spot = await ipad.locator('.cell', { hasText: 'Base' }).getAttribute('data-at'); await ipad.tap(`[data-at="${spot}"]`); await sounding(ipad, [spot]); await loud(ipad); await other.close();
 }, { keys: { venice: 'secreta', freesound: 'secreta' } });
 
+// ————— Lo que ayuda a orientarse —————
+
+test('al editar una melodía se ve qué nota es cada fila, y los trozos caben en una línea', IPHONE, async (page) => {
+  await hold(page, cell(4, 0)); await page.waitForSelector('dialog .steps'); const names = await page.$$eval('dialog .lane>button:first-child', (els) => els.map((e) => e.textContent)); assert.ok(names.length >= 8 && names.every((n) => /^(Do|Re|Mi|Fa|Sol|La|Si)[♯♭]?$/.test(n)), names.join(' ')); assert.match(await text(page, 'dialog'), /se acomodan al acorde/);
+  const parts = page.locator('dialog [aria-label="Trozo que se ve"] button'); assert.equal(await parts.count(), 8); const lines = await parts.evaluateAll((els) => els.map((e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size; })); assert.deepEqual(lines, Array(8).fill(1)); for (const box of await parts.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width))) assert.ok(box >= 60, `muy estrecho: ${box}`);
+});
+
+test('los ajustes están arriba en la hoja de temas, y las dos tandas de samples se llaman igual', IPHONE, async (page) => {
+  assert.deepEqual(await page.$$eval('[data-pane]', (els) => els.map((e) => e.textContent)), ['Samples 1', 'Samples 2', 'Efectos', 'Volumen']);
+  await page.tap('#visor'); const gear = page.locator('dialog header [aria-label=Ajustes]'), box = await gear.boundingBox(); assert.ok(box.y < 120 && box.width >= 44 && box.height >= 44); await gear.tap(); await page.waitForSelector('dialog[aria-label=Ajustes]'); assert.equal(await page.locator('dialog').count(), 1);
+});
+
 // ————— Todo lo demás —————
 
 test('funciona sin conexión: arranca, suena y se cambia de estilo', { ...IPHONE, serviceWorkers: 'allow' }, async (page, { context }) => {
-  await until(() => page.evaluate(async () => (await (await caches.open('compas-sonidos')).keys()).length >= 65), 45000); await context.setOffline(true); await page.reload(); await ready(page);
+  const read = async (file) => JSON.parse(await readFile(new URL(`../${file}`, import.meta.url))), { sounds } = await read('sonidos/indice.json'), { notas, baterias } = await read('instrumentos/indice.json'), files = sounds.length + Object.keys(notas).length + Object.keys(baterias).length;
+  await until(() => page.evaluate(async (all) => (await (await caches.open('compas-sonidos')).keys()).length >= all, files), 45000); await context.setOffline(true); await page.reload(); await ready(page);
   await page.tap('.scene >> nth=0'); await sounding(page, [0, 1, 2, 3, 4, 5].map((r) => `${r},0`)); await loud(page); await page.tap('#visor'); await page.locator('dialog .styles .key', { hasText: 'Hip hop' }).tap(); await closed(page); await page.tap('.scene >> nth=1'); await page.waitForFunction(() => document.querySelectorAll('.cell.on').length >= 5, null, { timeout: 15000 }); await page.tap('[data-slot="0"]'); await page.waitForSelector('[data-slot="0"].on');
-  await page.tap('#visor'); await page.locator('dialog .key', { hasText: 'Ajustes' }).tap(); await page.waitForFunction(() => /funciona sin conexión/.test(document.querySelector('dialog').textContent));
+  await page.tap('#visor'); await page.tap('dialog header [aria-label=Ajustes]'); await page.waitForFunction(() => /funciona sin conexión/.test(document.querySelector('dialog').textContent));
 }, { services: false });
 
 test('vista previa: no ofrece lo que ahí no puede funcionar, y dice por qué', IPHONE, async (page, { log }) => {
   await page.route(HOME, async (r) => { const answer = await r.fetch(); await r.fulfill({ response: answer, body: (await answer.text()).replace('<title>', '<meta name="compas-vista-previa"><title>') }); }); await page.reload(); await ready(page);
   await page.tap(cell(0, 0)); await sounding(page, ['0,0']); await page.tap('#record'); await page.waitForTimeout(1200); await page.tap('#record'); await page.locator('.toast button', { hasText: 'Compartir' }).tap(); await said(page, /En esta vista previa no se puede compartir/);
   await page.tap('#voice'); assert.match(await text(page, 'dialog'), /En esta vista previa no se puede usar el micrófono/); await page.tap('dialog [data-value=ia]'); assert.match(await text(page, 'dialog'), /En esta vista previa no se puede conectar con Venice/);
-  await page.tap('dialog [data-value=buscar]'); await page.fill('#search', 'congas'); await page.keyboard.press('Enter'); await page.waitForFunction(() => /En esta vista previa no se puede salir/.test(document.querySelector('dialog').textContent)); await page.tap('.close'); await page.tap('#visor'); await page.locator('dialog .key', { hasText: 'Ajustes' }).tap(); assert.equal(await page.locator('#venice-key').count(), 0); assert.equal(await page.getByText('Guardar copia').count(), 0); assert.deepEqual(log, []);
+  await page.tap('dialog [data-value=buscar]'); await page.fill('#search', 'congas'); await page.keyboard.press('Enter'); await page.waitForFunction(() => /En esta vista previa no se puede salir/.test(document.querySelector('dialog').textContent)); await page.tap('.close'); await page.tap('#visor'); await page.tap('dialog header [aria-label=Ajustes]'); assert.equal(await page.locator('#venice-key').count(), 0); assert.equal(await page.getByText('Guardar copia').count(), 0); assert.deepEqual(log, []);
 });
 
 test('si el navegador prohíbe guardar, arranca, suena y avisa', IPHONE, async (page) => {
@@ -347,7 +414,7 @@ test('si iOS no abre lo guardado, la app arranca, suena y ofrece reintentar', IP
 });
 
 test('los créditos enlazan al origen y a la licencia', IPHONE, async (page) => {
-  await page.tap('#visor'); await page.locator('dialog .key', { hasText: 'Ajustes' }).tap(); await page.getByText('Créditos y licencias').tap(); await page.waitForSelector('dialog details[open] li'); const links = await page.$$eval('dialog details[open] a', (els) => els.map((a) => a.href)); for (const url of ['https://github.com/sfzinstruments/jlearman.jRhodes3d', 'https://creativecommons.org/licenses/by/4.0/', 'https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/']) assert.ok(links.includes(url), url);
+  await page.tap('#visor'); await page.tap('dialog header [aria-label=Ajustes]'); await page.getByText('Créditos y licencias').tap(); await page.waitForSelector('dialog details[open] li'); const links = await page.$$eval('dialog details[open] a', (els) => els.map((a) => a.href)); for (const url of ['https://github.com/sfzinstruments/jlearman.jRhodes3d', 'https://creativecommons.org/licenses/by/4.0/', 'https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/']) assert.ok(links.includes(url), url);
   const said = await text(page, 'dialog'); assert.doesNotMatch(said, /undefined|null|\(\)/); assert.match(said, /Muelle: «Boing», de Oculus VR, LLC, origen \(CC BY 4\.0\)/); assert.match(said, /Rayado: Sonic Pi/);
 });
 

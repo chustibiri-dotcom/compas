@@ -17,6 +17,13 @@ export function houseCredit(short) {
   return { title: parts.length > 1 ? parts[0] : '', author: parts.at(-1), bank: '', page: page(url), license: { label, url: LICENSES[label] ?? null } };
 }
 
+/** Con qué se pidió a la IA, para poder pedir otra versión. Lo que no se entienda se quita. */
+function cleanMade(raw) {
+  if (!['sample', 'frase'].includes(raw?.kind) || !text(raw.text, '')) return undefined;
+  const words = Object.fromEntries(['language', 'how', 'accent', 'voice'].filter((key) => typeof raw[key] === 'string').map((key) => [key, raw[key].slice(0, 160)]));
+  return { kind: raw.kind, text: text(raw.text, '', 400), ...words, ...(Number.isFinite(raw.seconds) && { seconds: raw.seconds }) };
+}
+
 /** Deja un sample propio con datos de fiar, venga de donde venga. */
 export function cleanSound(raw) {
   const sound = {
@@ -24,6 +31,6 @@ export function cleanSound(raw) {
     group: 'mios', audio: text(raw?.audio, ''), seconds: number(raw?.seconds, 0, 600, 1), from: number(raw?.from, 0, 600, 0), gain: number(raw?.gain, 0, 16, 1), loop: raw?.loop === true, source: text(raw?.source, 'archivo', 12), created: number(raw?.created, 0, 1e14, 0),
   };
   if (raw?.credit) sound.credit = { title: text(raw.credit.title, ''), author: text(raw.credit.author, ''), bank: text(raw.credit.bank, ''), page: page(raw.credit.page), license: { label: text(raw.credit.license?.label, ''), url: page(raw.credit.license?.url) } };
-  if (raw?.job) sound.job = raw.job;
+  const made = cleanMade(raw?.made); if (made) sound.made = made;
   return sound;
 }

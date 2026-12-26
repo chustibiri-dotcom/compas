@@ -2,7 +2,7 @@
 import { STEPS, fill, readDrums, readLine, writeLine, toggleDrum, putNote } from './patterns.js';
 import { PIECES, DRUM_PIECES, PERCUSSION_PIECES } from './sounds.js';
 import { degreeOf, tokenOf, loopBars } from './render.js';
-import { KEYS } from './theory.js';
+import { KEYS, melodyNote } from './theory.js';
 import { loopsOf } from './loops/index.js';
 
 /** Con qué se pinta: en la batería, la fuerza; en las notas, lo que duran (en casillas). */
@@ -51,12 +51,15 @@ export function lanesOf(loop, song, { all = false } = {}) {
   const used = new Set(readLine(loop.line, unitOf(loop)).map((n) => n.token));
   if (loop.kind === 'melody') {
     const degrees = [...used].map(degreeOf).filter((d) => d !== null), top = Math.max(7, ...degrees), low = Math.min(0, ...degrees);
-    return Array.from({ length: top - low + 1 }, (_, i) => top - i).map((d) => ({ id: tokenOf(d), name: d % 5 === 0 && song ? KEYS[song.key] : '', home: d % 5 === 0 }));
+    return Array.from({ length: top - low + 1 }, (_, i) => top - i).map((d) => ({ id: tokenOf(d), name: song ? KEYS[melodyNote(d, { ...song, bar: 0 }) % 12] : '', home: d % 5 === 0 }));
   }
   if (loop.kind === 'bass') return BASS.filter((t) => SHOWN.bass.includes(t) || used.has(t) || all).map((id) => ({ id, name: NAMES[id], home: id === '1' || id === '8' }));
   const extra = [...used].filter((t) => !SHOWN.chords.includes(t) && t !== 'X' && t !== 'k').sort().reverse();
   return [...(used.has('X') ? [{ id: 'X', name: 'Fuerte' }] : []), { id: 'x', name: 'Acorde', home: true }, { id: 'o', name: 'Suave' }, ...(used.has('k') || loop.sound === 'guitarra' ? [{ id: 'k', name: 'Apagado' }] : []), ...[...extra, ...'54321'].map((id) => ({ id, name: `Nota ${id}` }))];
 }
+
+/** Una fila sola, para oírla: justo la nota que pone, sin acomodarla al acorde. */
+export const alone = ({ kind, row, sound, style }, lane) => ({ kind, row, sound, style, line: `${lane}---${'.'.repeat(STEPS - 4)}`, bars: 1, name: '', id: 'nota', exact: true });
 
 /** Lo que hay en una casilla: null o { on, start, level, hits }. */
 export function cellAt(loop, lane, step) {

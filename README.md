@@ -8,6 +8,7 @@ Una mesa de loops para iPhone y iPad. Se tocan cuadros de colores y todo entra a
 - **Tempo y tono:** al cambiarlos, cambian todos los loops a la vez.
 - **Samples y efectos:** 16 samples por tema y ocho efectos que duran mientras se aprietan.
 - **Voz:** se graba encima de la música y se convierte en un loop, con ocho efectos.
+- **Frases habladas** en español o en inglés: veinte maneras de decirlas, o la que escribas («como un pirata cansado»), con el acento y la voz que elijas (con Venice).
 - **Loops propios:** marcando casillas, tocando los samples, buscando en bancos de sonidos, desde un archivo o con IA (Venice).
 - **Grabar** lo que se toca y compartirlo en MP3.
 
@@ -40,6 +41,9 @@ La primera vez déjala abierta un minuto con wifi. Guarda unos 12 MB y después 
 | Cambiar un sample | Mantenlo pulsado |
 | Hacer un loop nuevo | *+ Loop*, o toca un hueco vacío |
 | Grabar la voz | *Voz*. Cuenta cuatro y graba los compases que elijas |
+| Que diga una frase | *+ Loop → Con IA → Frase*. Escríbela, elige cómo la dice y toca *Crear*. Si eliges *Inglés* y la escribes en español, la traduce. En *¿Dónde va?* decides si es un sample o un loop de la fila de Voz |
+| Elegir entre varias versiones | Al crear un sample o una frase, suena al llegar. *Otra versión* hace otra, y te quedas con la que quieras. *Lo de antes* deja el pad como estaba |
+| Repetir algo hecho con IA | Mantenlo pulsado y toca *Otra versión con IA*: se abre como lo pediste |
 | Subir o bajar una fila | *Volumen*. El dibujo de cada fila la silencia |
 | Guardar lo que toco | *Grabar*. La toma queda en *Temas*, y desde ahí se comparte |
 | Pasar mis temas al iPad | *Ajustes → Guardar copia*, envíala por AirDrop, y en el iPad *Ajustes → Cargar copia* |
@@ -64,7 +68,7 @@ Las dos son opcionales y se ponen en *Ajustes*. Se guardan solo en ese dispositi
 **Venice** (para crear con IA)
 1. Entra en [venice.ai → Ajustes → API](https://venice.ai/settings/api).
 2. Crea una clave de tipo *Inference Only* con un **límite de gasto** (*Epoch Consumption Limits*). Así, si alguien la consiguiera, el daño tiene tope.
-3. Pégala en la app. Con los modelos recomendados, un loop cuesta 2 o 3 céntimos de dólar; un sample o una frase, 1; una base de uno o dos minutos, de 3 a 5 (diciembre de 2026). La app enseña el precio antes de crear.
+3. Pégala en la app. Con los modelos recomendados, un loop cuesta 2 o 3 céntimos de dólar; un sample, 1; una frase, menos de 1; una base de uno o dos minutos, de 3 a 5 (diciembre de 2026). La app enseña el precio antes de crear.
 
 Lo que crees es para tu uso, y cada modelo tiene sus condiciones. Las [de ElevenLabs](https://elevenlabs.io/creative-terms), por ejemplo, no permiten repartir los sonidos sueltos ni en colecciones, así que **no los subas a este repositorio**.
 
@@ -74,10 +78,12 @@ Lo que crees es para tu uso, y cada modelo tiene sus condiciones. Las [de Eleven
 | --- | --- | --- |
 | Loops | ElevenLabs Sound Effects | Sonilo Music, Stable Audio, ElevenLabs Music |
 | Samples | ElevenLabs Sound Effects | Sonilo Sound Effects, MMAudio, Stable Audio |
-| Frases | ElevenLabs TTS v4 Turbo | ElevenLabs v4 y Multilingual, MiniMax Speech, Gradium, xAI, Inworld, Orpheus |
+| Frases | Gemini 3.8 Flash TTS | ElevenLabs (cinco), MiniMax Speech, xAI, Gradium y Kokoro. Solo en inglés: Qwen 3, Inworld y Chatterbox |
 | Bases | ACE-Step 1.5 | Lyria 3 Pro, Sonilo Music, MiniMax Music, Stable Audio, ElevenLabs Music |
 
-Antes, un modelo de texto pequeño (DeepSeek Flash o Gemma) convierte lo que escribes en una petición para el otro. Cuesta menos de una décima de céntimo y no hay que elegirlo.
+Antes, un modelo de texto pequeño (DeepSeek Flash o Gemma) convierte lo que escribes en una petición para el otro. Cuesta menos de una décima de céntimo y no hay que elegirlo. En las frases solo se le pregunta si hay que traducirla o si has escrito tu propia manera de decirla.
+
+**Cómo dicen las frases los modelos**: Gemini hace caso a casi todo, también a lo que escribas y a los acentos. ElevenLabs v3 y v4 entienden las maneras más comunes. Los demás leen a su manera, y la app no enseña lo que no van a cumplir. Rapear, de momento, sale a ratos.
 
 **Freesound** (gratis, para uso personal)
 1. Crea una cuenta en [freesound.org](https://freesound.org/home/register/).
@@ -112,7 +118,7 @@ Los loops están escritos para esta app. Los tocan instrumentos grabados por otr
 - **Pianos, saxo, armónica, kalimba, vibráfono, marimba y percusión (CC0):** [Versilian Community Sample Library](https://github.com/sgossner/VCSL).
 - **Cuerdas, metales, trompeta con sordina y flauta (CC0):** [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE).
 - **Baterías (CC0):** [Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums), [Big Rusty Drums](https://github.com/sfzinstruments/karoryfer.big-rusty-drums) y samples de [Sonic Pi](https://github.com/sonic-pi-net/sonic-pi). El resto, sintetizadas para esta app.
-- **Frases («¡Vamos!», «¡Dale!»…):** voz sintética, hecha con inteligencia artificial con [Kokoro](https://github.com/hexgrad/kokoro) (Apache 2.0).
+- **Frases («¡Vamos!», «Let's go!»…):** voz sintética, hecha con inteligencia artificial con [Kokoro](https://github.com/hexgrad/kokoro) (Apache 2.0).
 - **Muelle, lluvia, mar y risas (CC BY 4.0):** "Oculus Audio Pack 01" by Oculus VR, LLC (https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/), licensed under CC BY 4.0. En esta app se han recortado, mezclado e igualado de volumen.
 - **Los demás samples:** cada uno guarda su autor, su licencia y su enlace. La lista completa está en *Ajustes → Créditos y licencias*.
 - **Dibujos:** [Fluent Emoji High Contrast](https://github.com/microsoft/fluentui-emoji), © Microsoft, [licencia MIT](iconos/LICENSE-fluentui-emoji.txt).

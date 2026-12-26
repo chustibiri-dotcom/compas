@@ -5,7 +5,8 @@ import { suggestIcon, isIcon, ICONS } from './icons.js';
 import { ROWS } from './loops/index.js';
 import { MOODS } from './theory.js';
 import { rootOf } from './songs.js';
-import { BARS, modelsFor, chooseModel, loopSize, secondsFor, estimate, voicesOf, toned, languageFor } from './models.js';
+import { BARS, modelsFor, chooseModel, loopSize, secondsFor, estimate } from './models.js';
+import { delivery, isEnglish, readHow, tells, voiceIn, waysFor } from './voices.js';
 
 const NOTES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const ONLY = {
@@ -14,13 +15,14 @@ const ONLY = {
 };
 const TONELESS = ['bateria', 'percusion'], LIMIT = 450;
 
-export const TONES = [['normal', 'Normal', ''], ['grito', 'Gritando', '[shouting] '], ['susurro', 'Susurrando', '[whispers] '], ['risa', 'Riéndose', '[laughing] ']];
-export const IDEAS = {
+const IDEAS = {
   loop: ['Piano triste', 'Batería seca y lenta', 'Guitarra flamenca', 'Flauta misteriosa', 'Bajo funky', 'Congas y bongós', 'Trompeta de jazz', 'Coro de iglesia'],
   sample: ['Bocina de discoteca', 'Platillo al revés', 'Público enloquecido', 'Rayo láser', 'Golpe de cine', 'Disco que frena'],
-  frase: ['¡Que no pare la fiesta!', '¿Estáis listos?', 'Compás en directo', '¡Manos arriba!', 'Una más y nos vamos', 'Dale al play'],
+  frase: { es: ['¡Que no pare la fiesta!', '¿Estáis listos?', 'Compás en directo', '¡Manos arriba!', 'Una más y nos vamos', 'Dale al play'], en: ["Let's go!", 'Put your hands up', 'Make some noise!', 'Are you ready?', 'Turn it up', 'One more time', "Don't stop the music", 'This is my house'] },
   base: ['Alegre, para bailar', 'Oscura, para rapear', 'Tranquila, para estudiar', 'Con trompetas, de verano'],
 };
+/** Con qué empezar si no se te ocurre nada. */
+export const ideasFor = (kind, language = 'es') => IDEAS[kind][language] ?? IDEAS[kind];
 
 const keyName = (song) => { const { minor } = MOODS[song.mood]; return `${NOTES[song.key]} ${minor ? 'minor' : 'major'}`; };
 
@@ -48,6 +50,14 @@ const JOBS = {
 - ${NAME}`, schema: shape({ prompt: string, name: string }) },
 };
 
+/** Lo que se le pregunta al modelo de texto antes de decir una frase: la traducción, cómo decirla, o las dos cosas de una vez. */
+const SAY = '- "say": the line, translated into the short, natural English a native would shout, sing or say on a stage. Same meaning, similar length, same energy and punctuation. If it is already in English, copy it exactly.';
+const HOW = `- "how": 6 to 30 words in English, telling the actor how to say it, from the "how" they give you, usually in Spanish: kind of voice, emotion, pace and volume. Say only what they ask for and what clearly goes with it. Never quote the line. If they want an accent, write "The speaker was born and raised in <place> and talks exactly like the locals". If they want it sung or rapped, add "Never spoken".
+- "tag": the same in 1 to 5 plain English words, such as "drunk pirate, slurred".
+- "accent": true if they ask for an accent, a nationality or a place of origin.`;
+const actor = ({ translate, direct }) => ({ system: `You prepare a line for a voice actor. Reply with one JSON object and nothing else:\n${[translate && SAY, direct && HOW].filter(Boolean).join('\n')}`, schema: shape({ ...(translate && { say: string }), ...(direct && { how: string, tag: string, accent: { type: 'boolean' } }) }) });
+const written = (x) => (typeof x === 'string' && x.trim() ? x.trim() : null);
+
 const tidy = (name, fallback) => { const words = String(name || fallback).replace(/["«»“”¡!¿?.,;:]+/g, ' ').trim().split(/\s+/); let out = ''; for (const w of words) { const next = out ? `${out} ${w}` : w; if (next.length > 24) break; out = next; } out ||= words[0].slice(0, 24) || 'Sonido'; return out.charAt(0).toUpperCase() + out.slice(1); };
 
 export function createAi({ venice }) {
@@ -58,8 +68,8 @@ export function createAi({ venice }) {
     return list;
   }
   /** El modelo que se va a usar. Sin lista vale el de siempre, salvo que se haya elegido otro: entonces se dice, y no se gasta en uno que no se ha pedido. */
-  async function find(kind, id) {
-    try { return chooseModel(kind, await load(), id); } catch (error) { const usual = chooseModel(kind, null); if (id && id !== usual.id) throw error; return usual; }
+  async function find(kind, id, language) {
+    try { return chooseModel(kind, await load(), id, language); } catch (error) { const usual = chooseModel(kind, null); if (id && id !== usual.id) throw error; return usual; }
   }
 
   /** Pide ayuda para redactar; si no llega, se usa lo que ha escrito la persona. Sin clave o sin saldo no se sigue. */
@@ -71,29 +81,46 @@ export function createAi({ venice }) {
     } catch (error) { if (error.kind === 'key' || error.kind === 'balance') throw error; return local; }
   }
 
-  const spoken = (m, text, tone) => `${toned(m) ? TONES.find(([id]) => id === tone)?.[2] ?? '' : ''}${text.trim()}`.slice(0, 300);
+  /** Lo que hay que saber antes de decir una frase: { say, told }. Solo se pregunta si hace falta traducir o si se ha escrito una manera propia. */
+  async function rehearse(m, { text, language, how }) {
+    const { own } = readHow(how), translate = language === 'en' && !isEnglish(text), direct = Boolean(own && tells(m)); if (!translate && !direct) return { say: text, told: null };
+    const cannot = () => new Error('No he podido traducirla. Prueba otra vez, o escríbela en inglés.'); let found = null;
+    try { const { system, schema } = actor({ translate, direct }); found = await venice.ask(system, schema, JSON.stringify({ line: text, ...(direct && { how }) })); } catch (error) { if (error.kind === 'key' || error.kind === 'balance') throw error; }
+    if (translate && !written(found?.say)) throw cannot(); // ni se cobra ni se dice en el idioma que no es
+    const told = !direct ? null : written(found?.how) ? { how: written(found.how), tag: written(found.tag), accent: found.accent === true } : { how: tells(m) === 'prompt' ? how : '', tag: toEnglish(own).text, accent: /acento|accent/i.test(own) };
+    return { say: translate ? written(found.say) : text, told };
+  }
+
   const timed = (length) => length !== null && { duration_seconds: length };
   /** Venice no admite descripciones muy cortas en algunos modelos, ni demasiado largas en otros. */
   const fitted = (text, m) => (text.length < (m.min_prompt_length ?? 1) ? `${text}, clean isolated sound` : text).slice(0, m.prompt_character_limit ?? LIMIT);
 
   /** Precio en dólares: el oficial o, si no llega, el de la lista. Null si no se sabe. */
-  async function price({ kind, text = '', seconds: asked, song, tone, model }) {
-    const m = await find(kind, model), length = secondsFor(kind, m, { asked, bpm: song.bpm }), characters = kind === 'frase' ? Math.max(1, spoken(m, text, tone).length) : null;
+  async function price({ kind, text = '', seconds: asked, song, how, language, accent, model }) {
+    const m = await find(kind, model, language), length = secondsFor(kind, m, { asked, bpm: song.bpm }), { way } = readHow(how), characters = kind !== 'frase' ? null : Math.max(1, m.now ? text.trim().length : delivery(m, { say: text.trim(), language, way, accent }).prompt.length);
+    if (m.now) return estimate(m, { characters });
     return await venice.quote({ model: m.id, ...(characters && { character_count: characters }), ...timed(length) }) ?? estimate(m, { seconds: length, characters });
   }
 
+  /**
+   * Una frase. Lo que contesta al momento se devuelve sin pedir, en `speech`; lo demás se encarga aquí. `row: 'voz'` la convierte en un loop de voz.
+   * `said`: lo que va a decir, que puede ser una traducción. `made`: con qué se ha hecho, para poder pedir otra.
+   */
+  async function phrase({ text: typed, language = 'es', how = '', accent = null, voice: wanted, row, model }) {
+    const m = await find('frase', model, language), text = typed.trim(), voice = voiceIn(m, language, wanted), { way } = readHow(how), { say, told } = await rehearse(m, { text, language, how });
+    const body = { model: m.id, ...(voice && { voice }), ...delivery(m, { say, language, way, accent, told }) }, made = { kind: 'frase', text, language, how, accent, voice }, sung = way === 'canto' && waysFor(m).some(([id]) => id === way), name = tidy(say);
+    const thing = row === 'voz' ? { loop: { kind: 'voice', row, name, effect: sung ? 'afinada' : 'normal', source: 'ia', made } } : { sound: { name, icon: 'speaking-head', color: 'p', source: 'ia', made } };
+    return { ...(m.now ? { speech: body } : { job: await venice.queue(body) }), said: say, ...thing };
+  }
+
   /** Encarga el sonido (aquí se cobra) y dice qué será cuando llegue: { job, loop } o { job, sound }. Con `loop.asked`, hay que cortarlo o medirlo al llegar. */
-  async function order({ kind, text, row, seconds: asked, voice, tone, song, model }) {
+  async function order({ kind, text, row, seconds: asked, song, model, ...rest }) {
+    if (kind === 'frase') return phrase({ text, row, model, ...rest });
     const m = await find(kind, model);
-    if (kind === 'frase') {
-      const voices = voicesOf(m).map(([id]) => id), language = languageFor(m, text);
-      const job = await venice.queue({ model: m.id, prompt: spoken(m, text, tone), ...(voices.length && { voice: voices.includes(voice) ? voice : voices[0] }), ...(language && { language_code: language }) });
-      return { job, sound: { name: tidy(text), icon: 'speaking-head', color: 'p', source: 'ia' } };
-    }
     const idea = await plan(kind, text), length = secondsFor(kind, m, { asked: kind === 'sample' ? asked ?? idea.seconds : asked, bpm: song.bpm });
     if (kind === 'sample') {
       const job = await venice.queue({ model: m.id, prompt: fitted(idea.prompt, m), ...timed(length) });
-      return { job, sound: { name: idea.name, icon: idea.icon, source: 'ia' } };
+      return { job, sound: { name: idea.name, icon: idea.icon, source: 'ia', made: { kind, text, ...(asked && { seconds: asked }) } } };
     }
     const mute = m.supports_force_instrumental && { force_instrumental: true };
     if (kind === 'base') {
@@ -107,7 +134,7 @@ export function createAi({ venice }) {
   }
 
   /** Los modelos que sirven para algo, con el recomendado el primero. Falla si Venice no contesta. */
-  const models = async (kind) => modelsFor(kind, await load());
+  const models = async (kind, language) => modelsFor(kind, await load(), language);
 
   return { models, price, order };
 }

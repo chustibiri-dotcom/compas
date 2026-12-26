@@ -50,3 +50,8 @@ test('al volver a abrir, el orden de los temas y el que estaba abierto son los m
   const b = box({ songs: [...saved.values()].sort((x, y) => (x.id < y.id ? -1 : 1)).reverse(), state: a.store.state }), two = b.make(); assert.deepEqual(two.songs().map((s) => s.name), names); assert.equal(two.current().id, one.current().id);
   const made = two.create('funk'); assert.equal(two.songs()[0].id, made.id); const copy = two.duplicate(made.id); assert.equal(two.songs()[0].id, copy.id);
 });
+
+test('de lo que está en camino solo se guarda lo que tiene recibo: lo demás no se podría recoger', async () => {
+  const states = [], store = { saved: { songs: [], sounds: [], state: undefined }, putSong: async () => {}, saveState: async (state) => { states.push(structuredClone(state)); } }, library = createLibrary({ store, catalog: { sounds: [] } });
+  await library.addJob({ id: 'a', venice: { queue_id: 'q' } }); await library.addJob({ id: 'b', said: 'Hola' }); assert.deepEqual(library.jobs().map((j) => j.id), ['a', 'b']); assert.deepEqual(states.at(-1).jobs.map((j) => j.id), ['a']); await library.dropJob('b'); assert.deepEqual(library.jobs().map((j) => j.id), ['a']);
+});

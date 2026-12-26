@@ -7,7 +7,7 @@ import { h, glyph, icon, press } from './dom.js';
 import { ROW_ICONS } from './grid.js';
 import { holds } from './hold.js';
 
-const SMALL = [['a', 'Samples'], ['b', '+ Samples'], ['fx', 'Efectos'], ['vol', 'Volumen']], WIDE = [['a', 'Samples y efectos'], ['vol', 'Volumen']];
+const SMALL = [['a', 'Samples 1'], ['b', 'Samples 2'], ['fx', 'Efectos'], ['vol', 'Volumen']], WIDE = [['a', 'Samples y efectos'], ['vol', 'Volumen']];
 const ON_PAD = ['repetir', 'freno', 'reverb', 'alreves', 'subida', 'cortes']; // en el iPad, el eco y el filtro van en el cuadro
 
 /** `soundOf(casilla)` da el sample de un pad; `making(casilla)`, { name, progress } si se está creando. */

@@ -2,6 +2,7 @@
 import * as banks from './banks.js';
 import { createAi } from './ai.js';
 import { decodeAt, download, makeBuffer } from './decode.js';
+import { alone } from './editor.js';
 import { createEngine, OUTPUT_RATE } from './engine.js';
 import { createFinder } from './finder.js';
 import { createImporter } from './importer.js';
@@ -32,7 +33,7 @@ import { toast } from './ui/toast.js';
 import { openTempo, openTone } from './ui/tune.js';
 import { createVisor } from './ui/visor.js';
 
-const settings = loadSettings({ volume: 90, mix: false, snap: false, awake: true, headphones: false, delay: null, voiceBars: 4, voiceEffect: 'normal', pane: 'a', models: {}, venice: '', freesound: '', installHint: true });
+const settings = loadSettings({ volume: 90, mix: false, snap: false, awake: true, headphones: false, delay: null, voiceBars: 4, voiceEffect: 'normal', pane: 'a', models: {}, language: 'es', accents: {}, voices: {}, venice: '', freesound: '', installHint: true });
 const external = !$('meta[name=compas-vista-previa]'); // la vista previa no puede salir a internet ni usar el micrófono
 const json = async (file) => { const r = await fetch(file); if (!r.ok) throw new Error(file); return r.json(); };
 
@@ -65,11 +66,11 @@ const byColumn = (s) => Array.from({ length: s.grid[0].length }, (_, c) => s.gri
 const app = {
   ...table, library, store, settings, engine, live, kitchen, shelf, importer, venice, ai, maker, finder, preview, banks, external, soundOf, padGain, offlineFiles: [], frames: new Set(), wake, refresh: () => refresh(true),
   get visor() { return visor; },
-  openLoop: (row, column) => openLoop(app, row, column), settingsSheet: (focus) => openSettings(app, focus), shareTake: (take) => tape.share(take),
+  openLoop: (row, column) => openLoop(app, row, column), newLoop: (options) => openNew(app, options), settingsSheet: (focus) => openSettings(app, focus), shareTake: (take) => tape.share(take),
   openSong(id) { library.open(id); app.songChanged(); },
   /** Se ha abierto, creado o borrado un tema. */
   songChanged() { live.load(song()); refresh(true); board.scrollLeft = 0; warm(); },
-  stopMusic() { live.stop(); },
+  stopMusic() { live.stop(); }, recording: () => tape.on,
   jobStarted() { refresh(true); wake(); },
   /** Algo propio acaba de entrar: se pide que no lo borre el sistema. */
   saved() { navigator.storage?.persist?.().catch(() => {}); if (!store.persistent) toast('Este navegador no deja guardar: al cerrar se perderá lo tuyo.'); },
@@ -85,7 +86,7 @@ const app = {
     engine.unlock();
     try {
       if (loop.kit) { const hit = await parts.piece(loop.kit, lane); if (hit) engine.hit('muestra', hit.buffer, { gain: 0.9, from: hit.from, seconds: Math.min(1.5, hit.seconds) }); return; }
-      const item = await kitchen.get({ kind: loop.kind, row: loop.row, sound: loop.sound, style: loop.style, line: `${lane}---${'.'.repeat(12)}`, bars: 1, name: '', id: 'nota' }, song()); engine.hit('muestra', item.buffer, { seconds: Math.min(1.2, item.buffer.duration) });
+      const item = await kitchen.get(alone(loop, lane), song()); engine.hit('muestra', item.buffer, { seconds: Math.min(1.2, item.buffer.duration) });
     } catch { /* solo era para oírlo */ }
   },
   /** Segundos que tarda la voz en llegar. Si no se ha medido, lo que dice el dispositivo. */

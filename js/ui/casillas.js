@@ -10,7 +10,8 @@ let brushes = { drums: 'X', notes: 2 }; // se recuerda con qué se estaba pintan
 /** `onchange(loop)` en cada cambio; `onlane(casilla)` al tocar el nombre de una fila. */
 export function stepsEditor(app, { loop, onchange, onlane }) {
   const wide = matchMedia('(min-width:700px)').matches, size = wide ? STEPS : STEPS / 2; let page = 0, all = false, columns = [], shown = -1;
-  const lanes = h('div', { class: 'steps', role: 'grid', 'aria-label': 'Casillas' }), pager = h('div'), more = h('button', { type: 'button', class: 'chip', onclick: () => { all = !all; draw(); } }), tools = h('div', { class: 'field' }), el = h('div', { class: 'field', style: 'gap:14px' }, lanes, pager, more, tools);
+  const lanes = h('div', { class: 'steps', role: 'grid', 'aria-label': 'Casillas' }), pager = h('div'), more = h('button', { type: 'button', class: 'chip', onclick: () => { all = !all; draw(); } }), tools = h('div', { class: 'field' });
+  const tuned = h('p', { class: 'hint' }, 'Las notas largas se acomodan al acorde que suena, para que todo quede afinado.'), el = h('div', { class: 'field', style: 'gap:14px' }, lanes, pager, tuned, more, tools);
   const family = () => (loop.kind === 'drums' ? 'drums' : 'notes'), pages = () => unitOf(loop) * STEPS / size;
 
   function change(next) { loop = next; onchange(loop); }
@@ -30,7 +31,7 @@ export function stepsEditor(app, { loop, onchange, onlane }) {
       return h('div', { class: `lane ${family() === 'notes' ? 'note' : ''} ${lane.home ? 'home' : ''}`, 'data-row': loop.row, style: `--n:${count}` }, h('button', { type: 'button', 'aria-label': `Oír ${lane.name || 'nota'}`, onpointerdown: () => onlane?.(lane.id, loop), onclick: (e) => { if (!e.detail) onlane?.(lane.id, loop); } }, lane.name || '·'), cells);
     }));
     const n = pages(); if (page >= n) { page = n - 1; draw(); return; }
-    pager.replaceChildren(...(n > 1 ? [pick(Array.from({ length: n }, (_, i) => [String(i), wide ? `Compás ${i + 1}` : n === 2 ? ['Tiempos 1 y 2', 'Tiempos 3 y 4'][i] : `${2 * i + 1}-${2 * i + 2}`]), String(page), (v) => { page = Number(v); draw(); }, { 'aria-label': 'Trozo que se ve' })] : [])); pager.hidden = n < 2;
+    pager.replaceChildren(...(n > 1 ? [pick(Array.from({ length: n }, (_, i) => [String(i), wide ? `Compás ${i + 1}` : n === 2 ? ['Tiempos 1 y 2', 'Tiempos 3 y 4'][i] : `${2 * i + 1}-${2 * i + 2}`]), String(page), (v) => { page = Number(v); draw(); }, { class: n > 4 ? 'many' : '', 'aria-label': 'Trozo que se ve' })] : [])); tuned.hidden = loop.kind !== 'melody'; pager.hidden = n < 2;
     more.hidden = loop.kind !== 'drums'; more.textContent = all ? 'Menos sonidos' : 'Más sonidos'; if (loop.kind === 'drums' && !all && lanesOf(loop, null, { all: true }).length === list.length) more.hidden = true;
   }
   const redress = () => { for (const cell of columns.flat()) dress(cell, cell.dataset.lane, Number(cell.dataset.step)); };

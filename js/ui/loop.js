@@ -45,6 +45,8 @@ export function openLoop(app, row, column) {
     parts.push(h('div', { class: 'field' }, h('span', null, 'Volumen de este loop'), slider({ min: GAIN[0], max: GAIN[1], step: 1, value: l.gain ?? 0, label: 'Volumen de este loop', onchange: (v) => edit({ gain: v }, 'Volumen') })));
     input = h('input', { type: 'text', id: 'loop-name', maxlength: 24, autocomplete: 'off', enterkeyhint: 'done', value: l.name, onchange: saveName, onkeydown: (e) => { if (e.key === 'Enter') input.blur(); } }); parts.push(h('label', { class: 'field' }, h('span', null, 'Nombre'), input));
     parts.push(h('div', { class: 'wrap' }, h('button', { type: 'button', class: 'chip', onclick: swap }, 'Cambiar por otro'), h('button', { type: 'button', class: 'chip', disabled: column === 0, 'aria-label': 'Mover a la izquierda', onclick: () => shift(-1) }, '◂ Mover'), h('button', { type: 'button', class: 'chip', disabled: column === COLUMNS - 1, 'aria-label': 'Mover a la derecha', onclick: () => shift(1) }, 'Mover ▸')));
+    const made = l.made ?? (l.source === 'ia' && l.prompt ? { kind: l.long ? 'base' : 'loop', text: l.prompt } : null);
+    if (made && app.external) parts.at(-1).append(h('button', { type: 'button', class: 'chip', onclick: () => { sheet.close(); app.newLoop({ tab: 'ia', row, ...(made.kind === 'frase' && { column }), again: made }); } }, 'Otra versión con IA'));
     if (l.credit) parts.push(h('p', { class: 'hint' }, `«${l.credit.title}», de ${l.credit.author} (${l.credit.bank}, ${l.credit.license?.label}).`));
     main.replaceChildren(...parts);
   }

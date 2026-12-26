@@ -1,9 +1,11 @@
 // Convierte cualquier sonido (de un banco, de un archivo o creado con IA) en un loop que encaja o en un sample listo para tocar.
-import { findBounds, normalGain, loudness } from './pcm.js';
+import { encodeWav, findBounds, normalGain, loudness } from './pcm.js';
 import { readTitle, guessLoop, guessKey, guessGrid, guessPulse } from './analyze.js';
+import { barFrames } from './render.js';
+import { rootOf } from './songs.js';
 
 const LONGEST = 600, SONG = 40; // segundos: lo más que se admite, y a partir de cuándo es una canción y no un loop
-const TONELESS = ['bateria', 'percusion'], SIZES = [1, 2, 4, 8];
+const TONELESS = ['bateria', 'percusion'], SIZES = [1, 2, 4, 8], PHRASE = [2, 4, 8, 16]; // compases
 
 const closest = (x, list) => list.reduce((a, b) => (Math.abs(Math.log(b / x)) < Math.abs(Math.log(a / x)) ? b : a));
 
@@ -70,9 +72,15 @@ export function createImporter({ library, decode, getSong }) {
       const place = whole ? { from: 0, seconds: channels[0].length / sr, bars: whole, root: found.root } : found, audio = await library.addAudio({ bytes, mime });
       return { kind: 'audio', row, name: (name ?? 'Loop').slice(0, 24), audio, ...place, source, ...(gain && { gain }), ...(credit && { credit }), ...(prompt && { prompt }) };
     },
-    async toSound({ bytes, mime = 'audio/mpeg', opened }, { name, icon, color, source, credit, loop }) {
+    /** Una frase dicha por la IA, como loop de voz: empieza en el primer tiempo y ocupa compases justos. `long`: al tocarla suena siempre desde el principio. */
+    async toVoice({ bytes }, loop) {
+      const { channels, sr } = await open({ bytes }), song = getSong(), { start, end } = findBounds(channels, sr), said = channels[0].subarray(Math.round(start * sr), Math.round(end * sr)), bar = barFrames(song.bpm, sr);
+      const bars = PHRASE.find((n) => n * bar >= said.length) ?? PHRASE.at(-1), x = new Float32Array(bars * bar); x.set(said.subarray(0, x.length));
+      return { ...loop, audio: await library.addAudio({ bytes: encodeWav([x], sr), mime: 'audio/wav' }), bars, long: true, recorded: { bpm: song.bpm, root: rootOf(song) } };
+    },
+    async toSound({ bytes, mime = 'audio/mpeg', opened }, { name, icon, color, source, credit, loop, made }) {
       const { channels, sr } = opened ?? await open({ bytes }), { start, end } = findBounds(channels, sr);
-      return library.addSound({ bytes, mime, name, icon, color, source, credit, loop, from: start, seconds: end - start, gain: normalGain(channels, sr) });
+      return library.addSound({ bytes, mime, name, icon, color, source, credit, loop, made, from: start, seconds: end - start, gain: normalGain(channels, sr) });
     },
   };
 }

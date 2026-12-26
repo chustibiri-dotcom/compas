@@ -38,6 +38,21 @@ export function createTable({ library, live, say, show = () => {}, showPad = () 
     say(`«${name(id)}» está en el pad ${slot + 1}${name(before) && before !== id ? `, donde estaba «${name(before)}»` : ''}`, { action: 'Deshacer', onaction: here(s.id, () => { change(setPad(song(), slot, before), 'Sample'); showPad(slot); }) });
   }
 
+  /**
+   * Un sitio donde ir probando versiones hasta quedarse con una: { put, back, had }. Cada una sustituye a la anterior, sin avisos,
+   * y todo se deshace de una vez. `slot`: un pad; `row` y `column`: un cuadro de la rejilla. Sin decirlo, el que toque.
+   */
+  function tryAt({ slot = slotForNew(), row, column }) {
+    const s = song(), join = { join: true };
+    if (row === undefined) { const before = s.pads[slot], set = (id) => change(setPad(song(), slot, id), 'Sample', join); return { slot, had: Boolean(library.sound(before)), put: (sound) => { set(sound.id); showPad(slot); }, back: () => { set(before); showPad(slot); } }; }
+    const at = Number.isInteger(column) ? column : spareCell(s, row, { taken: places().taken(row), playing: live.wanted()[row] }).column, before = s.grid[row][at], was = live.wanted()[row];
+    return {
+      row, column: at, had: before !== null,
+      put(loop, { play = true } = {}) { const made = insert(song(), loop, at); change(made.song, ROW_NAMES[ROWS[row]], join); if (play) sound(row, made.id); show(row, at); return made.id; },
+      back() { change(place(song(), row, at, before), ROW_NAMES[ROWS[row]], join); if (was) sound(row, was); else live.stopRow(row); show(row, at); },
+    };
+  }
+
   /** Llega un encargo de la IA. No se pone a sonar solo: podría caer en mitad de una grabación. */
   function arrive({ loop, sound: made, target, job }) {
     const into = library.songs().find((s) => s.id === target.song) ?? song(), open = into.id === song().id;
@@ -49,7 +64,7 @@ export function createTable({ library, live, say, show = () => {}, showPad = () 
   const slotForNew = () => spareSlot(song().pads, (id) => library.ownSounds().some((s) => s.id === id), places().slots);
 
   return {
-    song, change, places, putLoop, replaceLoop, removeLoop, putPad, arrive, slotForNew,
+    song, change, places, putLoop, replaceLoop, removeLoop, putPad, tryAt, arrive, slotForNew,
     undo() { const label = library.undo(); if (!label) return; live.update(song()); onChange(); say(`Deshecho: ${label.charAt(0).toLowerCase()}${label.slice(1)}`); },
   };
 }

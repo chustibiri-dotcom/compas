@@ -11,7 +11,7 @@ export function createLibrary({ store, catalog, wait = 500, clock = () => Date.n
   const house = new Map(catalog.sounds.map((sound) => [sound.id, { ...sound, credit: houseCredit(sound.credit) }])), history = new Map(), waiting = new Map();
   const state = { current: saved?.current, takes: saved?.takes ?? [], jobs: saved?.jobs ?? [] };
   const attempt = (promise) => Promise.resolve(promise).catch(onError);
-  const saveState = () => attempt(store.saveState({ ...state }));
+  const saveState = () => attempt(store.saveState({ ...state, jobs: state.jobs.filter((job) => job.venice) })); // sin recibo no se podría recoger
   const past = (id) => { if (!history.has(id)) history.set(id, []); return history.get(id); };
 
   function put(song) {

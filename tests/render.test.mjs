@@ -76,6 +76,12 @@ test('las cifras de una línea de acordes tocan las voces de una en una', () => 
   assert.deepEqual(strongest, [57, 60, 64]);
 });
 
+test('una nota larga se acomoda al acorde del compás, menos cuando se pide tal cual', () => {
+  const loop = { id: 'm', row: 'melodia', kind: 'melody', sound: 'flauta', bars: 1, line: '2---............', center: 72 }, pool = [72, 74, 76];
+  const heard = (l) => { const x = renderLoop(l, song, toyBank(), SR).channels[0]; return pool.toSorted((a, b) => strength(x, hz(b), SR, 2000, 18000) - strength(x, hz(a), SR, 2000, 18000))[0]; };
+  assert.equal(heard(loop), 72); assert.equal(heard({ ...loop, id: 'n', exact: true }), 74);
+});
+
 test('la melodía toca grados de la escala', () => {
   const loop = { id: 'm', row: 'melodia', kind: 'melody', sound: 'flauta', bars: 1, line: '0---....5---....', center: 72 };
   const x = renderLoop(loop, song, toyBank(), SR).channels[0];

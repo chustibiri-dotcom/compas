@@ -9,7 +9,7 @@ import { place } from '../js/songs.js';
 function table({ wanted = [null, null, null, null, null, null], trial = null } = {}) {
   const audio = new Map(), store = { saved: { songs: [], sounds: [] }, putSong: async () => {}, deleteSong: async () => {}, putSound: async () => {}, deleteSound: async () => {}, saveState: async () => {}, putAudio: async (id, a) => { audio.set(id, a); }, getAudio: async (id) => audio.get(id), sweep: async () => {} };
   const catalog = { sounds: ['risa', 'laser'].map((id) => ({ id, name: id === 'risa' ? 'Risa' : 'Láser', icon: 'bell', color: 'v', group: 'efectos', file: `sonidos/${id}.flac`, seconds: 1 })) }, library = createLibrary({ store, catalog, wait: 0 });
-  const log = [], says = [], shown = [], live = { trial, wanted: () => [...wanted], update: () => log.push('pone al día'), play: (row, id) => { wanted[row] = id; log.push(`suena ${row}`); }, adopt: (id) => { live.trial = null; log.push('se queda'); wanted[0] = id; }, audition: () => { live.trial = null; log.push('deja de probar'); } };
+  const log = [], says = [], shown = [], live = { trial, wanted: () => [...wanted], update: () => log.push('pone al día'), play: (row, id) => { wanted[row] = id; log.push(`suena ${row}`); }, stopRow: (row) => { wanted[row] = null; log.push(`calla ${row}`); }, adopt: (id) => { live.trial = null; log.push('se queda'); wanted[0] = id; }, audition: () => { live.trial = null; log.push('deja de probar'); } };
   const t = createTable({ library, live, say: (text, options = {}) => says.push({ text, ...options }), show: (row, column) => shown.push([row, column]), showPad: (slot) => shown.push([slot]) });
   return { t, library, live, log, says, shown, wanted, grid: () => library.current().grid, pads: () => library.current().pads };
 }
@@ -53,5 +53,17 @@ test('si mientras tanto se ha abierto otro tema, va al suyo y se avisa', async (
 });
 
 test('un sample de la IA también encuentra su pad', async () => { const s = table(), sound = await s.library.addSound({ name: 'Rana', audio: 'a', seconds: 1 }), job = { id: 'j', created: 1, sound: { name: 'Rana' }, target: { song: s.t.song().id, slot: 3 } }; s.t.arrive({ sound, target: job.target, job }); assert.equal(s.pads()[3], sound.id); assert.match(s.says[0].text, /pad 4/); });
+
+test('en un pad se van probando versiones: se queda la última, se vuelve a lo de antes y todo se deshace de una vez', async () => {
+  const s = table(), a = await s.library.addSound({ name: 'Uno', audio: 'a', seconds: 1 }), b = await s.library.addSound({ name: 'Dos', audio: 'b', seconds: 1 }); s.library.change({ ...s.library.current(), pads: s.pads().map((p, i) => (i === 5 ? 'risa' : p)) }, 'x'); s.library.settle();
+  const spot = s.t.tryAt({ slot: 5 }); assert.equal(spot.had, true); spot.put(a); assert.equal(s.pads()[5], a.id); spot.put(b); assert.equal(s.pads()[5], b.id); spot.back(); assert.equal(s.pads()[5], 'risa'); spot.put(b); s.t.undo(); assert.equal(s.pads()[5], 'risa', 'de una vez'); assert.equal(s.says.length, 1, 'mientras se prueba no se avisa');
+  assert.equal(s.t.tryAt({}).slot, s.t.slotForNew(), 'sin pad elegido, el que toque');
+});
+
+test('en la fila de Voz, igual: cada versión suena en el mismo cuadro, y al volver suena lo que sonaba', () => {
+  const voice = (name) => ({ kind: 'voice', row: 'voz', name, audio: name, effect: 'normal', bars: 2, long: true }), s = table({ wanted: [null, null, null, null, null, 'x'] }), spot = s.t.tryAt({ row: 5 }), at = spot.column; assert.equal(spot.had, false); assert.equal(s.grid()[5][at], null);
+  spot.put(voice('Uno')); const one = s.grid()[5][at]; assert.equal(s.library.current().loops[one].name, 'Uno'); assert.equal(s.wanted[5], one); spot.put(voice('Dos'), { play: false }); assert.notEqual(s.wanted[5], s.grid()[5][at]); assert.equal(s.library.current().loops[s.grid()[5][at]].name, 'Dos'); spot.back(); assert.equal(s.grid()[5][at], null); assert.equal(s.wanted[5], 'x');
+  const over = s.t.tryAt({ row: 0, column: 0 }), was = s.grid()[0][0]; assert.equal(over.had, true); over.put({ ...voice('Tres'), row: 'bateria' }); assert.notEqual(s.grid()[0][0], was); over.back(); assert.equal(s.grid()[0][0], was); assert.equal(s.wanted[0], null, 'no sonaba nada'); assert.ok(s.log.includes('calla 0'));
+});
 
 test('deshacer dice qué ha deshecho', () => { const s = table(); s.t.change({ ...s.t.song(), bpm: 99 }, 'Tempo'); s.t.undo(); assert.equal(s.says[0].text, 'Deshecho: tempo'); assert.notEqual(s.t.song().bpm, 99); s.t.undo(); assert.equal(s.says.length, 1); });

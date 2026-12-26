@@ -31,3 +31,8 @@ test('un archivo que no es una copia, o que está cortado, se rechaza con un avi
   assert.throws(() => readBackup(version), /versión/);
 });
 test('lo que llega en una copia se revisa', async () => { const copy = readBackup(await file({ songs: [{ ...song, bpm: 9999, name: 5 }], sounds: [{ id: 'x', name: 3, audio: 'a2', icon: '"><img>', credit: { page: 'javascript:alert(1)' } }] })); assert.equal(copy.songs[0].bpm, 180); assert.equal(typeof copy.sounds[0].name, 'string'); assert.doesNotMatch(copy.sounds[0].icon, /</); assert.ok(!copy.sounds[0].credit?.page); });
+
+test('un sample hecho con IA recuerda con qué se pidió, y nada que no se entienda', () => {
+  const made = { kind: 'frase', text: 'Hola', language: 'en', how: 'Gritando', accent: 'jamaica', voice: 'Puck' }; assert.deepEqual(cleanSound({ name: 'Hola', audio: 'a', made }).made, made); assert.deepEqual(cleanSound({ name: 'Bocina', audio: 'a', made: { kind: 'sample', text: 'bocina', seconds: 2 } }).made, { kind: 'sample', text: 'bocina', seconds: 2 });
+  for (const bad of [undefined, 'x', { kind: 'otra', text: 'Hola' }, { kind: 'frase' }, { kind: 'frase', text: '   ' }]) assert.equal(cleanSound({ name: 'x', audio: 'a', made: bad }).made, undefined); assert.deepEqual(cleanSound({ name: 'x', audio: 'a', made: { kind: 'frase', text: 'y'.repeat(900), language: 7, voice: { a: 1 }, seconds: 'dos', sobra: 1 } }).made, { kind: 'frase', text: 'y'.repeat(400) });
+});

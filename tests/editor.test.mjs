@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blank, lanesOf, cellAt, paint, resize, unitOf, openLoop, BRUSHES, isEmpty, addTap } from '../js/editor.js';
+import { alone, blank, lanesOf, cellAt, paint, resize, unitOf, openLoop, BRUSHES, isEmpty, addTap } from '../js/editor.js';
 import { LOOPS, ROWS } from '../js/loops/index.js';
 import { newSong } from '../js/songs.js';
 import { renderLoop, loopBars } from '../js/render.js';
@@ -25,6 +25,17 @@ test('en las notas, cada casilla pinta desde donde se toca hasta donde llega', (
 });
 
 test('las filas van de lo agudo a lo grave y marcan la nota del tono', () => { const lanes = lanesOf(blank('melodia', song), song); assert.ok(lanes.some((l) => l.home && l.name === 'La' || l.home)); assert.deepEqual(lanes.map((l) => l.id), lanes.map((l) => l.id).toSorted((a, b) => Number(b) - Number(a))); });
+
+test('cada fila de una melodía lleva el nombre de su nota, en el tono del tema', () => {
+  const names = (key, mood) => lanesOf(blank('melodia', song), { ...song, key, mood }).map((l) => l.name);
+  assert.deepEqual(names(9, 'melancolico'), ['Re', 'Do', 'La', 'Sol', 'Mi', 'Re', 'Do', 'La']);
+  assert.deepEqual(names(0, 'alegre'), ['Mi', 'Re', 'Do', 'La', 'Sol', 'Mi', 'Re', 'Do']);
+});
+
+test('para oír una fila sola se toca justo la nota que pone', () => {
+  const loop = alone({ ...blank('melodia', song), harmony: [2, 4] }, '2'); assert.equal(loop.bars, 1); assert.match(loop.line, /^2-/); assert.equal(loop.exact, true); assert.equal(loop.harmony, undefined);
+  assert.equal(alone(blank('bajo', song), 'l').line[0], 'l');
+});
 
 test('cualquier loop de la casa se puede abrir, y lo que se ve es lo que hay', () => {
   for (const loop of Object.values(LOOPS)) {

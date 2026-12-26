@@ -24,7 +24,7 @@ export function cook(loop, song, { bank, audio, sr }) {
 /** Dos milésimas en cada punta, para que un corte cualquiera no haga clic. */
 function soften(x, sr) { const n = Math.min(Math.round(0.002 * sr), x.length >> 2); for (let i = 0; i < n; i++) { x[i] *= i / n; x[x.length - 1 - i] *= i / n; } }
 
-const SILENT = new Set(['name', 'style', 'source', 'credit', 'prompt']);
+const SILENT = new Set(['name', 'style', 'source', 'credit', 'prompt', 'made']);
 /** Dos loops con la misma clave suenan igual: sirve para no preparar dos veces lo mismo. */
 export function cookKey(loop, song) {
   const own = Object.fromEntries(Object.entries(loop).filter(([k]) => !SILENT.has(k)).sort(([a], [b]) => (a < b ? -1 : 1)));

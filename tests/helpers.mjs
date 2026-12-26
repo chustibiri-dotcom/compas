@@ -3,16 +3,23 @@ import { readFileSync } from 'node:fs';
 import { createVenice } from '../js/venice.js';
 import { estimate } from '../js/models.js';
 
-/** Lo que contesta Venice de verdad cuando se le piden sus modelos de sonido, y esa lista tal como la recibe la app. */
-export const veniceList = JSON.parse(readFileSync(new URL('./modelos-venice.json', import.meta.url)));
-export const realModels = await createVenice({ getKey: () => '', fetch: async () => Response.json(veniceList) }).models();
+/** Lo que contesta Venice de verdad cuando se le piden sus modelos de sonido y los que hablan al momento, y esa lista tal como la recibe la app. */
+const read = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url)));
+export const veniceList = read('./modelos-venice.json'), voiceList = read('./voces-venice.json');
+export const realModels = await createVenice({ getKey: () => '', fetch: async (url) => Response.json(url.includes('tts') ? voiceList : veniceList) }).models();
 /** Lo que Venice rechazaría de una petición, según lo que cada modelo dice de sí mismo. */
 export function complaints({ model, prompt, ...rest }, { quote = false } = {}) {
-  const m = realModels.find((x) => x.id === model), out = [], says = { loop: m.supports_loop, force_instrumental: m.supports_force_instrumental, voice: m.voices?.includes(rest.voice), language_code: m.supports_language_code && /^[a-z]{2}$/.test(rest.language_code), character_count: quote && Boolean(m.pricing.per_thousand_characters),
+  const m = realModels.find((x) => x.id === model), out = []; if (m.now) return spoken(m, { prompt, ...rest }); const says = { loop: m.supports_loop, force_instrumental: m.supports_force_instrumental, voice: m.voices?.includes(rest.voice), language_code: m.supports_language_code && /^[a-z]{2}$/.test(rest.language_code), character_count: quote && Boolean(m.pricing.per_thousand_characters),
     duration_seconds: m.duration_options ? m.duration_options.includes(rest.duration_seconds) : Number.isInteger(rest.duration_seconds) && rest.duration_seconds >= m.min_duration && rest.duration_seconds <= m.max_duration };
   if (!quote && (prompt.trim().length < m.min_prompt_length || prompt.length > m.prompt_character_limit)) out.push(`texto de ${prompt.length}`);
   for (const [key, value] of Object.entries(rest)) if (!says[key]) out.push(`${key}: ${value}`);
   if (quote && m.pricing.per_thousand_characters && !rest.character_count) out.push('faltan las letras'); return out;
+}
+/** Lo mismo, de /audio/speech. Medido con peticiones de verdad: solo estos entienden una indicación, y cada uno llama al idioma a su manera. */
+function spoken(m, { prompt, input, voice, language, ...rest }) {
+  const out = Object.keys(rest), names = /gemini/.test(m.id) ? /^(Spanish \((Spain|Mexico)\)|English \((US|UK)\))$/ : /xai|turbo/.test(m.id) ? /^(es|en)$/ : /minimax|qwen/.test(m.id) ? /^(Spanish|English)$/ : /^$/;
+  if (!input?.trim() || input.length > 4096) out.push(`texto de ${input?.length}`); if (!m.voices.includes(voice)) out.push(`voz ${voice}`);
+  if (prompt !== undefined && (!/gemini|qwen3/.test(m.id) || prompt.length > 500 || !prompt)) out.push(`indicación de ${prompt.length}`); if (language !== undefined && !names.test(language)) out.push(`idioma ${language}`); return out;
 }
 /** Lo que Venice cobra: lo de su lista, más un céntimo en las voces que lo redondean por su cuenta (medido con sus precios oficiales). */
 export const official = ({ model, duration_seconds: seconds, character_count: characters }) => estimate(realModels.find((m) => m.id === model), { seconds, characters }) + (/tts-(v3|multi|minimax)/.test(model) ? 0.01 : 0);

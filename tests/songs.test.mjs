@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { newSong, loopOf, place, clear, move, addLoop, editLoop, cleanSong, freeCell, nextName, ownLoops, audioOf, setRow, setPad, rowGain, sceneOf, rootOf, tuneShift, COLUMNS, PADS } from '../js/songs.js';
 import { STYLES, ROWS } from '../js/loops/index.js';
@@ -66,4 +67,9 @@ test('un sonido en Mi menor se sube o se baja lo mínimo para sonar en el tono d
 
 test('al abrir la app, los loops propios que ya no están en ninguna casilla se olvidan', () => {
   const one = addLoop(newSong('lofi'), { kind: 'voice', row: 'voz', name: 'Mi voz 1', audio: 'a', effect: 'normal', bars: 1 }), kept = cleanSong(one.song), gone = cleanSong(clear(one.song, 5, one.column)); assert.ok(kept.loops[one.id]); assert.deepEqual(gone.loops, {});
+});
+
+test('hay samples de voz en español y en inglés, y los dos se estrenan en algún estilo', () => {
+  const voices = JSON.parse(readFileSync(new URL('../sonidos/indice.json', import.meta.url), 'utf8')).sounds.filter((s) => s.group === 'voces'), used = new Set(Object.values(STYLE_PADS).flat());
+  for (const name of ['¡Vamos!', '¡Dale!', "Let's go!", 'Hands up!', 'Noise!', 'One more!', 'Drop it!', 'Come on!', 'Oh yeah!', 'Check it!']) { const sound = voices.find((s) => s.name === name); assert.ok(sound, name); assert.equal(sound.credit[1], 'Apache 2.0'); if (sound.id !== 'letsgo') assert.ok(used.has(sound.id), `${name} no está en ningún estilo`); }
 });

@@ -10,11 +10,12 @@ function fitToKeyboard(dialog) {
   return () => { view.removeEventListener('resize', fit); view.removeEventListener('scroll', fit); };
 }
 
-export function openSheet({ title, tall = false, done, onclose }) {
+/** `extra`: un botón más en la cabecera, junto al de cerrar. */
+export function openSheet({ title, tall = false, done, extra, onclose }) {
   const body = h('div', { class: 'body' }), foot = h('div', { class: 'foot' });
   const heading = h('h2', null, title);
   const closer = h('button', { type: 'button', class: `close ${done ? 'done' : ''}`, 'aria-label': done ? undefined : 'Cerrar', onclick: () => dialog.close() }, done ?? glyph('close'));
-  const header = h('header', null, heading, closer);
+  const header = h('header', null, heading, extra, closer);
   const card = h('div', { class: 'card' }, header, body, foot);
   const dialog = h('dialog', { class: `sheet ${tall ? 'tall' : ''}`, 'aria-label': title }, card);
 

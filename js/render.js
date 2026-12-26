@@ -133,7 +133,7 @@ function melody(out, loop, { song, sr, when, rnd, bank, bars }) {
   const play = player(out, loop.sound, bank, sr, rnd), center = loop.center ?? 72, notes = readLine(loop.line, bars);
   notes.forEach((note, i) => {
     const degree = degreeOf(note.token); if (degree === null) return;
-    const bar = Math.floor(note.step / STEPS), at = when(note.step), next = notes[i + 1] ? when(notes[i + 1].step) : Infinity, strong = note.length >= 3 || note.step % 16 === 0 || (note.step % 4 === 0 && note.length >= 2);
+    const bar = Math.floor(note.step / STEPS), at = when(note.step), next = notes[i + 1] ? when(notes[i + 1].step) : Infinity, strong = !loop.exact && (note.length >= 3 || note.step % 16 === 0 || (note.step % 4 === 0 && note.length >= 2));
     const frames = Math.min(Math.max(0.04 * sr, (when(note.step + note.length) - at) * (loop.gate ?? 0.97)), loop.ring ? Infinity : next - at);
     for (const [k, more] of [0, ...(loop.harmony ?? [])].entries()) play({ midi: melodyNote(degree + more, { ...song, bar, center, strong: strong || k > 0 }), at, frames: loop.ring ? frames + loop.ring * sr : frames, level: accent(note.step) * (k ? 0.72 : 1), pan: k ? 0.3 * (k % 2 ? 1 : -1) : 0 });
   });
