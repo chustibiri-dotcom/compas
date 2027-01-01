@@ -9,7 +9,7 @@
   --body:#2C2433;--hi:#3A3043;--lo:#211A27;--key:#4A3F55;--edge:#18121D;--ink:#FBF3E7;--soft:#BFB1C8;--glass:#120D16;--line:#4A3F55;--dark:#1B1418;
   --r:#FF5A47;--n:#FF9A2E;--a:#FFD23F;--v:#55CC88;--z:#62AEFF;--p:#FF8DC6;--l:#B790FF;
   --rl:#C63826;--nl:#CC6F0C;--al:#CFA00F;--vl:#2C985A;--zl:#2F79C8;--pl:#CC5794;--ll:#8159CC;
-  --gap:7px;--side:max(14px,env(safe-area-inset-left),env(safe-area-inset-right));--head:42px;
+  --gap:7px;--bar:58px;--side:max(14px,env(safe-area-inset-left),env(safe-area-inset-right));--head:42px;
 }
 [data-c=r],[data-row=bateria]{--c:var(--r);--cl:var(--rl)}[data-c=n],[data-row=percusion]{--c:var(--n);--cl:var(--nl)}[data-c=a],[data-row=bajo]{--c:var(--a);--cl:var(--al)}
 [data-c=v],[data-row=acordes]{--c:var(--v);--cl:var(--vl)}[data-c=z],[data-row=melodia]{--c:var(--z);--cl:var(--zl)}[data-c=p],[data-row=voz]{--c:var(--p);--cl:var(--pl)}[data-c=l]{--c:var(--l);--cl:var(--ll)}
@@ -134,7 +134,7 @@ a{color:var(--z);text-underline-offset:2px}
 
 /* Abajo */
 .bar{display:grid;grid-template-columns:1fr 1.12fr 1fr 1.12fr;gap:9px;padding:0 var(--side) max(16px,calc(env(safe-area-inset-bottom) + 4px))}
-.bar .key{height:58px;padding:0 4px;font-size:16px;gap:6px}
+.bar .key{height:var(--bar);padding:0 4px;font-size:16px;gap:6px}
 .bar .key.red.on{background:var(--ink);--under:#B9AD9C;color:#B3220F;font-variant-numeric:tabular-nums}
 .bar .key.red.on .glyph{animation:wait .5s infinite alternate}
 .volume{position:relative;height:58px;touch-action:none;cursor:pointer}
@@ -302,13 +302,15 @@ dialog .toasts{bottom:calc(98px + env(safe-area-inset-bottom))}
 .install p{flex:1}.install .glyph{display:inline-block;vertical-align:-5px;margin:0 1px}
 .install button{width:44px;height:44px;display:grid;place-items:center;flex:none}
 
+/* iPhone: el aviso flota sobre los samples; si empujara la rejilla, la fila de la voz no cabría */
+@media (max-width:699px){.install{position:fixed;left:var(--side);right:var(--side);bottom:calc(var(--bar) + 18px + env(safe-area-inset-bottom));z-index:15;background:#0E0912;border:1px solid rgb(255 255 255 / .2);box-shadow:0 8px 24px rgb(0 0 0 / .5)}}
 /* iPhone pequeño */
 @media (max-width:409px){.cell{font-size:14px}}
 @media (max-height:740px) and (max-width:699px){
-  :root{--ph:54px;--gap:6px}body{gap:9px}.visor,.top .key{height:56px}.bar .key{height:52px}.pane{gap:8px}.pick button{min-height:36px}.pad .icon{width:22px}.side{gap:8px}
+  :root{--ph:54px;--gap:6px;--bar:52px}body{gap:9px}.visor,.top .key{height:56px}.pane{gap:8px}.pick button{min-height:36px}.pad .icon{width:22px}.side{gap:8px}
 }
 @media (max-height:600px) and (max-width:699px){
-  :root{--ph:47px;--gap:5px}body{gap:7px}.visor,.top .key{height:48px}.visor{padding:5px 12px 7px}.visor b{font-size:18px}.beat span{line-height:14px}.bar .key{height:47px}.bar{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+  :root{--ph:47px;--gap:5px;--bar:47px}body{gap:7px}.visor,.top .key{height:48px}.visor{padding:5px 12px 7px}.visor b{font-size:18px}.beat span{line-height:14px}.bar{padding-bottom:max(10px,env(safe-area-inset-bottom))}
   .grid{grid-template-rows:24px repeat(6,minmax(28px,66px))}.cell{font-size:14px;padding:2px 3px 3px 6px;line-height:1}.pad{padding:4px 6px 5px 7px}.pad .icon{width:20px}.pads{gap:7px}
 }
 @media (max-width:350px){.visor small{font-size:13px}.grid{--cw:calc((100vw - var(--side)*2 - var(--head) - var(--gap)*3)/3.24)}.bar{gap:7px}.bar .key{font-size:15px;gap:4px;padding:0 2px}.bar .glyph{width:16px;height:16px}.panes button{font-size:14px;padding:0 2px}.pad{font-size:13px;padding-inline:6px 4px}.fx .key{font-size:15px}.rows button{font-size:10.5px;letter-spacing:-.01em}.pick button{font-size:14px}}

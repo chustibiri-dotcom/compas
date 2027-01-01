@@ -499,6 +499,20 @@ for (const sizes of [[[320, 568], [375, 667]], [[390, 763], [430, 880]], [[844, 
   assert.equal(all.length, 0, `\n${all.join('\n')}`);
 });
 
+const SAFARI = { ...IPHONE, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' };
+test('en Safari, el aviso de ponerla como app no quita sitio a la rejilla ni tapa los botones, y cerrado no vuelve', SAFARI, async (page) => {
+  const all = [], close = page.getByRole('button', { name: 'Cerrar aviso' }); await close.waitFor();
+  for (const [width, height] of [[390, 664], [375, 629], [375, 553], [430, 739], [390, 763], [744, 1050], [1180, 735]]) {
+    await page.setViewportSize({ width, height }); await page.waitForTimeout(80); const bad = await page.evaluate(faults, []);
+    bad.push(...await page.evaluate(() => {
+      const box = (css) => document.querySelector(css).getBoundingClientRect(), note = box('.install'), over = (b) => note.left < b.right && note.right > b.left && note.top < b.bottom - 1 && note.bottom > b.top + 1, out = [];
+      if (box('[data-at="5,0"]').bottom > box('#board').bottom + 1) out.push('la fila de la voz no se ve entera'); for (const [name, css] of [['la rejilla', '#board'], ['la barra de abajo', '.bar .key'], ['el nombre del tema', '#visor'], ['las pestañas', '.panes']]) if (over(box(css))) out.push(`tapa ${name}`);
+      if (note.top < 0 || note.bottom > innerHeight) out.push('el aviso se sale'); return out;
+    })); all.push(...bad.map((b) => `${width}×${height}: ${b}`));
+  }
+  assert.equal(all.length, 0, `\n${all.join('\n')}`); await close.tap(); assert.equal(await page.locator('.install').count(), 0); await page.waitForTimeout(300); await page.reload(); await ready(page); assert.equal(await page.locator('.install').count(), 0);
+});
+
 // ————— En marcha —————
 
 /** Se queda con el último nodo antes del altavoz, para poder medir lo que sale. */
