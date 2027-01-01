@@ -1,5 +1,5 @@
 // Lo que se ve y se toca al editar un loop: filas de casillas, sea batería, bajo, acordes o melodía.
-import { STEPS, fill, readDrums, readLine, writeLine, toggleDrum, putNote } from './patterns.js';
+import { STEPS, fill, readDrums, readLine, writeLine, toggleDrum, putNote, cutNote } from './patterns.js';
 import { PIECES, DRUM_PIECES, PERCUSSION_PIECES } from './sounds.js';
 import { degreeOf, tokenOf, loopBars } from './render.js';
 import { KEYS, melodyNote } from './theory.js';
@@ -12,7 +12,7 @@ const NAMES = { 9: 'Muy aguda', 8: 'Aguda', 7: 'Séptima', 6: 'Sexta', 5: 'Quint
 const BASS = [...'9876543Aa21lm'], SHOWN = { bass: [...'87531l'], chords: [...'xo54321'] };
 
 const isLine = (loop) => typeof loop.line === 'string';
-export const isEmpty = (loop) => (loop.hits ? !loop.hits.length : isLine(loop) ? !/[^.\-\s|]/.test(loop.line) : !Object.keys(loop.parts ?? {}).length);
+export const isEmpty = (loop) => (loop.hits ? !loop.hits.length : isLine(loop) ? !/[^.\-/\s|]/.test(loop.line) : !Object.keys(loop.parts ?? {}).length);
 
 /** Compases que se escriben. Un bajo de uno se repite en los cuatro acordes del tema, así que no es lo mismo que lo que dura. */
 export const unitOf = (loop) => (isLine(loop) ? loop.line.length / STEPS : loop.bars);
@@ -74,7 +74,7 @@ const cached = (loop, make) => { if (!memory.has(loop)) memory.set(loop, make())
 export function paint(loop, lane, step, brush) {
   if (loop.kind === 'drums') return { ...loop, parts: toggleDrum(loop.parts, lane, step, brush, loop.bars) };
   const unit = unitOf(loop), notes = readLine(loop.line, unit), inside = notes.find((n) => n.token === lane && step > n.step && step < n.step + n.length);
-  if (inside) { inside.length = step - inside.step; return { ...loop, line: writeLine(notes, unit) }; } // tocar una nota larga por la mitad la acorta
+  if (inside) { cutNote(inside, step); return { ...loop, line: writeLine(notes, unit) }; } // tocar una nota larga por la mitad la acorta
   return { ...loop, line: putNote(loop.line, step, lane, brush, unit) };
 }
 

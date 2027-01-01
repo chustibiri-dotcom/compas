@@ -1,7 +1,7 @@
 // Escalas, acordes y progresiones: lo que hace que cualquier loop suene afinado con cualquier otro.
 export const KEYS = ['Do', 'Do♯', 'Re', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
 
-const MAJOR = [0, 2, 4, 5, 7, 9, 11], MINOR = [0, 2, 3, 5, 7, 8, 10], DORIAN = [0, 2, 3, 5, 7, 9, 10], HARMONIC = [0, 2, 3, 5, 7, 8, 11];
+const MAJOR = [0, 2, 4, 5, 7, 9, 11], MINOR = [0, 2, 3, 5, 7, 8, 10], DORIAN = [0, 2, 3, 5, 7, 9, 10], HARMONIC = [0, 2, 3, 5, 7, 8, 11], PHRYGIAN = [0, 1, 3, 5, 7, 8, 10];
 const PENTA = { minor: [0, 3, 5, 7, 10], major: [0, 2, 4, 7, 9] };
 
 /** Clases de acorde. Las notas van de la más propia a la más adornada: tríada, séptima, novena. */
@@ -10,6 +10,8 @@ const QUALITY = {
   M: [0, 4, 7, 11, 14],   // mayor
   D: [0, 4, 7, 10, 14],   // dominante
   H: [0, 4, 7, 10, 13],   // dominante que tira hacia un acorde menor
+  N: [0, 3, 7, 10, 17],   // menor cuya novena se sale de la escala: se adorna con la cuarta
+  B: [0, 3, 6, 10, 17],   // semidisminuido
 };
 
 /** «Aire» de un tema: su escala y los cuatro acordes, uno por compás. */
@@ -21,6 +23,11 @@ export const MOODS = {
   playa: { name: 'Playa', minor: false, scale: MAJOR, chords: [[0, 'M'], [5, 'M'], [7, 'D'], [5, 'M']] },
   fiesta: { name: 'Fiesta', minor: true, scale: DORIAN, chords: [[0, 'm'], [5, 'D'], [0, 'm'], [5, 'D']] },
   andaluz: { name: 'Andaluz', minor: true, scale: MINOR, chords: [[0, 'm'], [10, 'D'], [8, 'M'], [7, 'H', HARMONIC]] },
+  nocturno: { name: 'Nocturno', minor: true, scale: MINOR, chords: [[0, 'm'], [5, 'm'], [2, 'B'], [7, 'H', HARMONIC]] },
+  calido: { name: 'Cálido', minor: false, scale: MAJOR, chords: [[5, 'M'], [4, 'N'], [2, 'm'], [0, 'M']] },
+  futuro: { name: 'Futurista', minor: true, scale: MINOR, chords: [[0, 'm'], [0, 'm'], [8, 'M'], [10, 'D']] },
+  peligro: { name: 'Peligroso', minor: true, scale: MINOR, chords: [[0, 'm'], [0, 'm'], [1, 'M', PHRYGIAN], [7, 'H', HARMONIC]] },
+  hipnotico: { name: 'Hipnótico', minor: true, scale: MINOR, chords: [[0, 'm'], [0, 'm'], [0, 'm'], [8, 'M']] },
 };
 export const DEFAULT_MOOD = 'melancolico';
 
@@ -98,17 +105,19 @@ export function voicings(key, mood, { color = 1, voices = 4, center = 60 } = {})
 /** La nota más cercana al centro que cumple. En empate, la de abajo, que canta mejor. */
 const nearest = (n, ok) => { for (let d = 0; d < 12; d++) { if (ok(n - d)) return n - d; if (ok(n + d)) return n + d; } return n; };
 
-/** Grado de la escala de cinco notas → nota. 0 es la tónica, 5 la de una octava más arriba, -1 la de justo debajo. */
-export function melodyNote(degree, { key, mood, bar, center = 72, strong = false }) {
-  const steps = PENTA[moodOf(mood).minor ? 'minor' : 'major'], tonic = center - 6 + pc(key - (center - 6));
-  let note = tonic + 12 * Math.floor(degree / 5) + steps[pc5(degree)];
+/**
+ * Grado de la escala → nota. 0 es la tónica y -1 la de justo debajo.
+ * `notes`: 5 (la escala de cinco notas, que nunca choca; el 5 es la octava) o 7 (la escala entera de ese compás; la octava es el 7).
+ */
+export function melodyNote(degree, { key, mood, bar, center = 72, strong = false, notes = 5 }) {
+  const tonic = center - 6 + pc(key - (center - 6)), steps = notes === 7 ? chordAt(mood, bar)[2] ?? moodOf(mood).scale : PENTA[moodOf(mood).minor ? 'minor' : 'major'];
+  let note = tonic + 12 * Math.floor(degree / notes) + steps[((degree % notes) + notes) % notes];
   const scale = scaleAt(key, mood, bar);
   if (!scale.includes(pc(note))) note += scale.includes(pc(note + 1)) ? 1 : -1;
   if (!strong) return note;
   const tones = chordTones(key, mood, bar, 1).map(pc);
   return nearest(note, (n) => tones.includes(pc(n)));
 }
-const pc5 = (n) => ((n % 5) + 5) % 5;
 
 const LOW = 28; // el mi grave de un bajo
 

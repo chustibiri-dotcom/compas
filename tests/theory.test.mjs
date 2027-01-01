@@ -83,3 +83,20 @@ test('el bajo toca la raíz del acorde en su zona y conoce las demás notas', ()
   assert.equal(at('A'), 30);
   for (let key = 0; key < 12; key++) { const n = bassNote('1', { key, mood: 'fiesta', bar: 0 }); assert.ok(n >= 28 && n < 40); }
 });
+
+test('hay aires para cada clase de hip hop', () => {
+  const chords = (mood, color = 0) => [0, 1, 2, 3].map((bar) => chordTones(0, mood, bar, color).map(pc));
+  assert.deepEqual(chords('nocturno'), [[0, 3, 7], [5, 8, 0], [2, 5, 8], [7, 11, 2]], 'Do m, Fa m, Re semidisminuido y Sol');
+  assert.deepEqual(chords('calido'), [[5, 9, 0], [4, 7, 11], [2, 5, 9], [0, 4, 7]], 'Fa, Mi m, Re m y Do');
+  assert.deepEqual(chords('futuro'), [[0, 3, 7], [0, 3, 7], [8, 0, 3], [10, 2, 5]], 'Do m dos veces, La♭ y Si♭');
+  assert.deepEqual(chords('peligro'), [[0, 3, 7], [0, 3, 7], [1, 5, 8], [7, 11, 2]], 'Do m dos veces, Re♭ y Sol');
+  assert.deepEqual(chords('hipnotico'), [[0, 3, 7], [0, 3, 7], [0, 3, 7], [8, 0, 3]], 'Do m tres veces y La♭');
+  assert.equal(new Set(Object.values(MOODS).map((m) => m.name)).size, Object.keys(MOODS).length);
+});
+
+test('una melodía puede usar las siete notas de la escala, con la sensible donde toca', () => {
+  const at = (d, bar = 0, mood = 'oscuro') => melodyNote(d, { key: 9, mood, bar, center: 72, notes: 7 });
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map((d) => at(d)), [69, 71, 72, 74, 76, 77, 79, 81]);
+  assert.equal(at(-1), 67); assert.equal(at(-1, 3), 68, 'sobre el Mi mayor, sol sostenido');
+  assert.equal(at(1, 2, 'peligro'), 70, 'sobre el segundo rebajado, si bemol');
+});

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { renderLoop, barFrames, ROW_LEVEL } from '../js/render.js';
 import { loudness } from '../js/dsp.js';
 import { bassNote } from '../js/theory.js';
-import { SR, hz, strength, peak, toyBank, sine } from './helpers.mjs';
+import { SR, hz, strength, peak, rms, pitch, cents, toyBank, sine } from './helpers.mjs';
 
 const song = { bpm: 120, key: 9, mood: 'melancolico', swing: 0 };
 const drums = (parts, extra = {}) => ({ id: 'd', row: 'bateria', kind: 'drums', kit: 'club', bars: 1, parts, ...extra });
@@ -136,4 +136,37 @@ test('el bajo eléctrico lleva un grave puro debajo; las notas apagadas no', () 
 test('la batería se comprime un poco y deja sitio al resto', () => {
   const { channels } = renderLoop(drums({ bombo: 'X.......X.......', caja: '....X.......X...' }), song, toyBank({ hit: 4000, ring: 0.05 }), SR);
   assert.ok(peak(channels[0]) <= 0.77, `pico ${peak(channels[0]).toFixed(2)}`);
+});
+
+test('un tresillo cae repartido en sus dos casillas', () => {
+  const out = renderLoop(drums({ charles: '....t...........' }), song, toyBank(), SR);
+  assert.deepEqual(clicks(out.channels[0]), [24000, 28000, 32000]);
+});
+
+const bassline = (sound, line, extra) => renderLoop({ id: 'g', row: 'bajo', kind: 'bass', sound, bars: 1, line, ...extra }, song, toyBank(), SR).channels[0];
+const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]); // comparar sonidos enteros con deepEqual agota la memoria si no coinciden
+const near = (x, from, midi) => Math.abs(cents(pitch(x.subarray(from, from + 8192)), hz(midi))) < 25;
+
+test('dos notas unidas resbalan de una a otra sin volver a empezar', () => {
+  const tied = bassline('bajolargo', '1------/8-------'), apart = bassline('bajolargo', '1-------8-------'), low = bassNote('1', { ...song, bar: 0 });
+  for (const x of [tied, apart]) { assert.ok(near(x, 20000, low), 'empieza en la base'); assert.ok(near(x, 62000, low + 12), 'acaba en la octava'); }
+  const between = pitch(tied.subarray(42500, 47000)); assert.ok(between > hz(low) * 1.1 && between < hz(low) * 1.95, `a mitad del camino suena ${between.toFixed(0)} Hz`);
+  const hit = (x) => rms(x, 48200, 51000) / rms(x, 36000, 41000); assert.ok(hit(apart) > hit(tied) * 1.15, `la segunda nota vuelve a atacar: ${hit(tied).toFixed(2)} y suelta ${hit(apart).toFixed(2)}`);
+  assert.ok(rms(tied, 46500, 48500) > 0.4 * rms(tied, 36000, 41000), 'hay un corte entre las dos');
+});
+
+test('un instrumento que no sabe resbalar sostiene la nota', () => {
+  const low = bassNote('1', { ...song, bar: 0 }), a = bassline('contrabajo', '1------/8-------'), b = bassline('contrabajo', '1-------8-------'); assert.ok(same(a, b)); assert.ok(near(a, 30000, low));
+});
+
+test('una barra que no llega a ninguna nota solo la alarga', () => { assert.ok(same(bassline('bajolargo', '1---/...........'), bassline('bajolargo', '1----...........'))); });
+
+test('el sinte de la Costa resbala siempre que las notas van seguidas y son distintas', () => {
+  const lead = (line) => renderLoop({ id: 'w', row: 'melodia', kind: 'melody', sound: 'gusano', bars: 1, line, center: 72, exact: true }, song, toyBank(), SR).channels[0], dip = (x) => Math.min(...[0, 1, 2, 3].map((i) => rms(x, 47600 + i * 400, 48000 + i * 400))) / rms(x, 30000, 40000);
+  assert.ok(dip(lead('0-------4-------')) > 0.5, 'sin cortes entre notas distintas'); assert.ok(!same(lead('0-------0-------'), lead('0---------------')), 'la misma nota se vuelve a tocar');
+});
+
+test('la melodía de siete notas suena con su escala', () => {
+  const x = renderLoop({ id: 'm', row: 'melodia', kind: 'melody', sound: 'flauta', bars: 1, line: '1---............', center: 72, scale: 7, exact: true }, song, toyBank(), SR).channels[0];
+  assert.ok(strength(x, hz(71), SR, 4000, 20000) > 0.03); assert.ok(strength(x, hz(72), SR, 4000, 20000) < 0.01);
 });

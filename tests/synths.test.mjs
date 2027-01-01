@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { SYNTHS, playSynth } from '../js/synths.js';
 import { SR, hz, pitch, cents, peak, rms } from './helpers.mjs';
 
-const AT = { sub: 33, bajo808: 33, bajosinte: 36, acido: 40 };
+const AT = { sub: 33, bajo808: 33, bajosinte: 36, acido: 40, bajolargo: 33, bajoroto: 33, bajogordo: 36 };
 
 for (const name of Object.keys(SYNTHS)) test(`${name}: afinado, sano y sin cortes`, () => {
   const midi = AT[name] ?? 60, [left, right] = playSynth(name, { freq: hz(midi), seconds: 0.9, level: 0.8, sr: SR, seed: 3 });
@@ -28,4 +28,12 @@ test('tocar más fuerte suena más fuerte', () => {
 test('la misma semilla da exactamente el mismo sonido', () => {
   const go = () => playSynth('coroa', { freq: 220, seconds: 0.3, level: 0.8, sr: SR, seed: 9 })[0];
   assert.deepEqual(go(), go());
+});
+
+test('los que resbalan llegan afinados a la nota siguiente', () => {
+  const can = Object.keys(SYNTHS).filter((name) => SYNTHS[name].slides); assert.ok(can.includes('bajolargo') && can.includes('bajoroto') && can.includes('bajogordo') && can.includes('gusano'));
+  for (const name of can) {
+    const from = AT[name] ?? 60, [x] = playSynth(name, { freq: hz(from), seconds: 1.2, level: 0.8, sr: SR, seed: 3, path: [[0.5, hz(from + 7), 0.1]] }), heard = (at) => pitch(x.subarray(Math.round(at * SR), Math.round(at * SR) + 8192));
+    for (const [at, midi] of [[0.28, from], [0.85, from + 7]]) { const off = cents(heard(at), hz(midi)); assert.ok(Math.abs(off - 1200 * Math.round(off / 1200)) < 20, `${name} en ${at}: ${off.toFixed(0)} cents`); }
+  }
 });

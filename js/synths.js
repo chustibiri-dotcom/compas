@@ -51,6 +51,20 @@ const vibrato = (n, sr, { rate = 5.4, cents = 14, wait = 0.18, scoop = 0, phase 
   return bend;
 };
 
+/** Curva de una frase: el tono va de una nota a la siguiente sin parar. `path`: [[segundo en que empieza a moverse, frecuencia a la que llega, lo que tarda]…]. */
+function glide(freq, path, n, sr) {
+  const bend = new Float32Array(n); let i = 0, now = 1;
+  for (const [at, to, time] of path) {
+    const from = Math.min(n, Math.round(at * sr)), size = Math.max(1, Math.round(time * sr)), step = (to / freq / now) ** (1 / size);
+    while (i < from) bend[i++] = now;
+    for (let k = 0; k < size && i < n; k++) bend[i++] = now *= step;
+    now = to / freq;
+  }
+  return bend.fill(now, i);
+}
+/** Dos curvas a la vez (resbalar y vibrar). */
+const both = (a, b) => (b ? a.map((v, i) => v * b[i]) : a);
+
 const VOWELS = {
   a: [[800, 90, 1], [1150, 100, 0.6], [2800, 140, 0.18], [3500, 180, 0.09]],
   o: [[450, 70, 1], [800, 90, 0.5], [2700, 130, 0.08], [3300, 160, 0.05]],
@@ -70,7 +84,18 @@ const choir = (vowel) => ({ release: 0.28, make(f, n, { sr, level, rnd, hold }) 
 
 const ORGAN = (() => { const table = new Float32Array(2049); for (const [k, g] of [[1, 0.32], [2, 1], [3, 0.2], [4, 0.62], [6, 0.3], [8, 0.24], [12, 0.07], [16, 0.06]]) for (let i = 0; i <= 2048; i++) table[i] += g * Math.sin(TAU * k * i / 2048); return table; })();
 
-/** Cada instrumento: cuánto tarda en apagarse (release) y cómo se fabrica. */
+/** Un 808: un tono grave que cae de golpe y se queda. `grit`: lo que se satura; de ahí salen los armónicos que se oyen en un altavoz pequeño. */
+const eight = ({ drop, grit, bite = 0, tone = 0, decay, sustain, gain }) => ({ release: 0.08, slides: true, make(f, n, { sr, level, hold, bend }) {
+  const x = new Float32Array(n), soft = tone ? 1 - Math.exp(-TAU * tone / sr) : 1; let p = 0, a = 0, b = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr; p += f * (bend ? bend[i] : 1) * (1 + drop * Math.exp(-t / 0.011) + 0.22 * Math.exp(-t / 0.05)) / sr; if (p >= 1) p -= 1;
+    const s = Math.sin(TAU * p), v = Math.tanh(grit * (0.72 + 0.28 * Math.exp(-t / 0.35)) * s + bite * (s * s - 0.5));
+    a += soft * (v - a); b += soft * (a - b); x[i] = gain * (tone ? b : v);
+  }
+  shape([x], sr, { attack: 0.0015, decay, sustain, release: 0.08, hold, gain: level }); return [x, x];
+} });
+
+/** Cada instrumento: cuánto tarda en apagarse (release) y cómo se fabrica. `slides`: sabe ir de una nota a otra sin cortarse; `glide`: lo hace siempre que van seguidas, en esos segundos. */
 export const SYNTHS = {
   sub: { release: 0.05, make(f, n, { sr, level, hold }) {
     const x = new Float32Array(n);
@@ -81,6 +106,15 @@ export const SYNTHS = {
     const x = new Float32Array(n); let p = 0;
     for (let i = 0; i < n; i++) { const t = i / sr; p += f * (1 + 1.6 * Math.exp(-t / 0.014)) / sr; const s = Math.sin(TAU * p); x[i] = 0.7 * Math.tanh(2.6 * s + 0.35 * s * s); }
     shape([x], sr, { attack: 0.002, decay: 0.75, sustain: 0.08, release: 0.07, hold, gain: level }); return [x, x];
+  } },
+  bajolargo: eight({ drop: 2.4, grit: 2.1, bite: 0.5, decay: 1.5, sustain: 0.25, gain: 0.72 }),
+  bajoroto: eight({ drop: 2.8, grit: 7.5, bite: 2.2, tone: 2600, decay: 1.1, sustain: 0.35, gain: 0.66 }),
+  bajogordo: { release: 0.05, slides: true, make(f, n, { sr, level, rnd, hold, bend }) {
+    const x = new Float32Array(n), phase = rnd();
+    osc(x, 'saw', f * 1.0025, 0.3, sr, { phase, bend }); osc(x, 'saw', f * 0.9975, 0.3, sr, { phase: phase + 0.4, bend }); osc(x, 'pulse', f, 0.24, sr, { phase, width: 0.42, bend }); osc(x, 'sine', f, 0.42, sr, { bend });
+    sweep(x, sr, { base: 110 + f * 1.5, amount: 1500 * level, decay: 0.16, resonance: 0.5 });
+    for (let i = 0; i < n; i++) x[i] = 0.8 * Math.tanh(1.5 * x[i]);
+    shape([x], sr, { attack: 0.003, decay: 0.6, sustain: 0.55, release: 0.05, hold, gain: 0.95 * level }); return [x, x];
   } },
   bajosinte: { release: 0.045, make(f, n, { sr, level, rnd, hold }) {
     const x = new Float32Array(n), phase = rnd();
@@ -135,6 +169,25 @@ export const SYNTHS = {
     osc(x, 'saw', f, 0.4, sr, { phase: rnd(), bend }); osc(x, 'pulse', f * 1.004, 0.24, sr, { phase: rnd(), bend }); sweep(x, sr, { base: 700 + f * 2, amount: 2600 * level, decay: 0.2, resonance: 0.4 });
     shape([x], sr, { attack: 0.006, decay: 0.8, sustain: 0.65, release: 0.07, hold, gain: 0.9 * level }); return [x, x];
   } },
+  gusano: { release: 0.09, slides: true, glide: 0.075, make(f, n, { sr, level, rnd, hold, bend: path }) {
+    const x = new Float32Array(n), bend = both(vibrato(n, sr, { rate: 5.2, cents: 13, wait: 0.3, scoop: -120 }), path);
+    osc(x, 'saw', f, 0.3, sr, { phase: rnd(), bend }); osc(x, 'pulse', f * 1.003, 0.12, sr, { phase: rnd(), bend }); sweep(x, sr, { base: 900 + f * 1.3, amount: 900 * level, decay: 0.25, resonance: 0.3 }); osc(x, 'sine', f, 0.42, sr, { phase: rnd(), bend });
+    shape([x], sr, { attack: 0.008, decay: 2, sustain: 0.8, release: 0.09, hold, gain: 0.95 * level }); return [x, x];
+  } },
+  cencerro: { release: 0.06, make(f, n, { sr, level, rnd, hold }) {
+    const x = new Float32Array(n), out = new Float32Array(n), ring = new Float32Array(n); // dos ondas que no encajan del todo: de ahí el sonido a metal
+    osc(x, 'pulse', f, 0.5, sr, { phase: rnd() }); osc(x, 'pulse', f * 1.4815, 0.42, sr, { phase: rnd() });
+    resonator(x, ring, f * 1.5, f * 1.3, 1.3, sr); resonator(x, ring, f * 4.5, f * 2, 0.8, sr);
+    for (let i = 0; i < n; i++) { const t = i / sr; out[i] = Math.tanh(2.1 * (ring[i] + 0.22 * x[i])) * (0.55 * Math.exp(-t / 0.018) + 0.45 * Math.exp(-t / 0.17)); }
+    shape([out], sr, { attack: 0.0006, decay: 1, sustain: 1, release: 0.06, hold, gain: 1.05 * level }); return [out, out];
+  } },
+  robot: { release: 0.06, make(f, n, { sr, level, rnd, hold }) {
+    const source = new Float32Array(n), out = [new Float32Array(n), new Float32Array(n)], phase = rnd(); // una onda plana que pasa por la boca: «uo-a»
+    osc(source, 'saw', f, 0.5, sr, { phase }); osc(source, 'pulse', f * 1.0015, 0.3, sr, { phase: phase + 0.2, width: 0.3 });
+    const from = new Float32Array(n), to = new Float32Array(n); for (const [freq, width, gain] of VOWELS.o) resonator(source, from, freq, width * 1.3, gain * 5, sr); for (const [freq, width, gain] of VOWELS.a) resonator(source, to, freq, width * 1.3, gain * 5.5, sr);
+    for (let i = 0; i < n; i++) { const open = Math.min(1, i / sr / 0.11), v = Math.tanh(1.3 * (from[i] * (1 - open) + to[i] * open)) + (i < 0.03 * sr ? (rnd() - 0.5) * 0.25 * (1 - i / (0.03 * sr)) : 0); out[0][i] = v; out[1][i] = v; }
+    shape(out, sr, { attack: 0.012, decay: 3, sustain: 0.75, release: 0.06, hold, gain: 0.72 * level }); return out;
+  } },
   silbido: { release: 0.07, make(f, n, { sr, level, rnd, hold }) {
     const x = new Float32Array(n), air = new Float32Array(n), breath = new Float32Array(n), bend = vibrato(n, sr, { rate: 5.6, cents: 18, wait: 0.2, scoop: -110 });
     osc(x, 'sine', f, 0.6, sr, { bend }); osc(x, 'sine', 2 * f, 0.05, sr, { bend });
@@ -159,8 +212,8 @@ export const SYNTHS = {
   } },
 };
 
-/** Una nota suelta. Devuelve izquierda y derecha, con su cola incluida. */
-export function playSynth(name, { freq, seconds, level, sr, seed = 1 }) {
+/** Una nota suelta, o una frase si trae `path` (ver `glide`). Devuelve izquierda y derecha, con su cola incluida. */
+export function playSynth(name, { freq, seconds, level, sr, seed = 1, path }) {
   const synth = SYNTHS[name], hold = Math.max(0.02, seconds), n = Math.ceil((hold + synth.release * 6) * sr);
-  return synth.make(freq, n, { sr, level: level ** 1.25, rnd: random(seed), hold });
+  return synth.make(freq, n, { sr, level: level ** 1.25, rnd: random(seed), hold, bend: path?.length ? glide(freq, path, n, sr) : null });
 }

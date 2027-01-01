@@ -69,3 +69,20 @@ test('poner una nota recorta la que hubiera debajo y respeta la siguiente', () =
   assert.equal(putNote('....5...........', 2, '1', 4, 1), '..1-5...........');
   assert.equal(putNote('..1-5...........', 2, '1', 4, 1), '....5...........');
 });
+
+test('un tresillo reparte tres golpes en dos casillas', () => {
+  assert.deepEqual(readDrums({ charles: 't.......' }, 1)[0], { step: 0, part: 'charles', level: 0.7, hits: 3, span: 2 });
+  const parts = { charles: 'x.t.R.r.x.t.x.xo' }; assert.deepEqual(writeDrums(readDrums(parts, 1), 1), parts);
+});
+
+test('una barra inclinada resbala hasta la nota siguiente, y se conserva al volver a escribirla', () => {
+  const line = '1--/5---8-//3---';
+  assert.deepEqual(readLine(line, 1), [{ step: 0, token: '1', length: 4, slide: 1 }, { step: 4, token: '5', length: 4 }, { step: 8, token: '8', length: 4, slide: 2 }, { step: 12, token: '3', length: 4 }]);
+  assert.equal(writeLine(readLine(line, 1), 1), line);
+  assert.deepEqual(readLine('1-/-5---........', 1)[0], { step: 0, token: '1', length: 4 }, 'solo resbala justo antes de la siguiente');
+});
+
+test('una nota cortada por otra nueva deja de resbalar', () => {
+  assert.equal(putNote('1-----//5-------', 4, '3', 2, 1), '1---3-..5-------');
+  assert.equal(putNote('1-----//5-------', 12, '3', 2, 1), '1-----//5---3-..');
+});

@@ -2,7 +2,7 @@
 import { STEPS, readDrums, readLine, barsOf } from './patterns.js';
 import { voicings, melodyNote, bassNote, chordTones } from './theory.js';
 import { SOUNDS, KITS, PIECES, isSynth } from './sounds.js';
-import { playSynth } from './synths.js';
+import { playSynth, SYNTHS } from './synths.js';
 import { random, seedOf, loudness, gainLoop, softLimit, peakOf, dbToGain, filterLoop, driveLoop, crushLoop, chorusLoop, wobbleLoop, echoLoop, roomLoop, pumpLoop, panLoop } from './dsp.js';
 
 /** Sonoridad de cada fila: la mezcla sale equilibrada se combinen los loops que se combinen. */
@@ -40,10 +40,10 @@ const NOTE_LEVEL = 0.78, CUT = 0.004;
 function player(out, sound, bank, sr, rnd) {
   const info = SOUNDS[sound] ?? {}, loose = info.loose ?? 0;
   const samples = isSynth(sound) ? null : bank.notes(sound);
-  return ({ midi, at, frames, level, pan = 0, extra = 0, cut = false }) => {
+  return ({ midi, at, frames, level, pan = 0, extra = 0, cut = false, path = [] }) => {
     const when = at + (loose ? (rnd() - 0.4) * loose * sr : 0) + extra, force = Math.min(1, level * (loose ? 0.94 + rnd() * 0.12 : 1));
     if (!samples) {
-      const [left, right] = playSynth(sound, { freq: hz(midi), seconds: frames / sr, level: force, sr, seed: Math.floor(rnd() * 1e9) });
+      const [left, right] = playSynth(sound, { freq: hz(midi), seconds: frames / sr, level: force, sr, seed: Math.floor(rnd() * 1e9), path: path.map(([from, note, time]) => [(from - at) / sr, hz(note), time / sr]) });
       place(out, left, right, { at: Math.round(when), pan });
       return;
     }
@@ -57,6 +57,18 @@ function player(out, sound, bank, sr, rnd) {
   };
 }
 
+/** Junta las notas que resbalan de una a otra: cada frase se toca de un tirón. Un instrumento que no sabe resbalar las toca sueltas. */
+function phrases(notes, sound) {
+  const { slides, glide } = SYNTHS[sound] ?? {}, out = [];
+  notes.forEach((note, i) => {
+    const before = notes[i - 1], follows = slides && before && before.step + before.length === note.step && note.token !== 'm' && before.token !== 'm';
+    if (follows && (before.slide || (glide && before.token !== note.token))) out.at(-1).push(note); else out.push([note]);
+  });
+  return out;
+}
+/** El camino del tono en una frase. Con barra, resbala mientras dura la barra; sin ella, al llegar a la nota nueva. */
+const pathOf = (phrase, midi, { when, sr, sound }) => phrase.slice(1).map((note, i) => { const { slide = 0 } = phrase[i], from = when(note.step - slide); return [from, midi(note), slide ? when(note.step) - from : SYNTHS[sound].glide * sr]; });
+
 /** Fuerza natural de una nota según dónde cae: los tiempos pesan un poco más. */
 const accent = (step) => NOTE_LEVEL + (step % 16 === 0 ? 0.14 : step % 4 === 0 ? 0.08 : step % 2 ? -0.06 : 0);
 
@@ -64,12 +76,12 @@ function drums(out, loop, ctx) {
   const { bank, sr, when, rnd, bars } = ctx, kit = bank.kit(loop.kit), loose = (loop.loose ?? KITS[loop.kit]?.loose ?? 0) * sr;
   const events = readDrums(loop.parts, bars), ratio = kit.sr / sr, total = out[0].length;
   const closing = events.filter((e) => e.part === 'charles' || e.part === 'charles2').map((e) => when(e.step)).sort((a, b) => a - b);
-  for (const { step, part, level, hits } of events) {
+  for (const { step, part, level, hits, span = 1 } of events) {
     // Los golpes flojos tienen su propia grabación: un golpe suave no es uno fuerte más bajito.
     const soft = part === 'caja' && level < 0.6 && 'cajasuave' in kit.pieces ? 'cajasuave' : part === 'charles' && level < 0.6 && 'charles2' in kit.pieces ? 'charles2' : part === 'shaker' && level < 0.6 && 'shaker2' in kit.pieces ? 'shaker2' : part;
     const data = kit.pieces[soft];
     if (!data) continue;
-    const force = soft !== part ? 0.95 : level, slot = total / bars / STEPS, late = (loop.late?.[part] ?? 0) / 1000 * sr;
+    const force = soft !== part ? 0.95 : level, slot = span * total / bars / STEPS, late = (loop.late?.[part] ?? 0) / 1000 * sr;
     for (let h = 0; h < hits; h++) {
       const at = when(step) + h * slot / hits + late + (loose ? (rnd() - 0.4) * loose : 0);
       const next = part === 'abierto' ? closing.find((t) => t > at + 10) : undefined;
@@ -92,10 +104,11 @@ function bass(out, loop, { song, sr, when, rnd, bank, bars }) {
   const play = player(out, loop.sound, bank, sr, rnd), notes = readLine(loop.line, bars);
   // Los bajos grabados apenas traen la nota fundamental: se dobla con un grave puro, como en un estudio.
   const weight = SOUNDS[loop.sound]?.weight ?? 0, under = weight && player(out, 'sub', bank, sr, rnd);
-  notes.forEach((note, i) => {
-    const bar = Math.floor(note.step / STEPS), at = when(note.step), dead = note.token === 'm', end = when(note.step + note.length), next = notes[i + 1] ? when(notes[i + 1].step) : Infinity;
+  const groups = phrases(notes, loop.sound), midi = ({ step, token }) => bassNote(token, { ...song, bar: Math.floor(step / STEPS) }) + 12 * (loop.octave ?? 0);
+  groups.forEach((phrase, i) => {
+    const [note] = phrase, last = phrase.at(-1), at = when(note.step), dead = note.token === 'm', end = when(last.step + last.length), next = groups[i + 1] ? when(groups[i + 1][0].step) : Infinity;
     const frames = dead ? 0.035 * sr : Math.max(0.03 * sr, (end - at) * (loop.gate ?? 0.94));
-    const what = { midi: bassNote(dead ? '1' : note.token, { ...song, bar }) + 12 * (loop.octave ?? 0), at, frames: Math.min(frames, next - at - 0.002 * sr), level: accent(note.step) * (dead ? 0.6 : 1), cut: next - end < 4 };
+    const what = { midi: midi(dead ? { ...note, token: '1' } : note), at, frames: Math.min(frames, next - at - 0.002 * sr), level: accent(note.step) * (dead ? 0.6 : 1), cut: next - end < 4, path: pathOf(phrase, midi, { when, sr, sound: loop.sound }) };
     play(what);
     if (under && !dead) under({ ...what, level: what.level * weight });
   });
@@ -131,11 +144,15 @@ export const tokenOf = (degree) => (degree < 0 ? String.fromCharCode(102 + degre
 
 function melody(out, loop, { song, sr, when, rnd, bank, bars }) {
   const play = player(out, loop.sound, bank, sr, rnd), center = loop.center ?? 72, notes = readLine(loop.line, bars);
-  notes.forEach((note, i) => {
-    const degree = degreeOf(note.token); if (degree === null) return;
-    const bar = Math.floor(note.step / STEPS), at = when(note.step), next = notes[i + 1] ? when(notes[i + 1].step) : Infinity, strong = !loop.exact && (note.length >= 3 || note.step % 16 === 0 || (note.step % 4 === 0 && note.length >= 2));
-    const frames = Math.min(Math.max(0.04 * sr, (when(note.step + note.length) - at) * (loop.gate ?? 0.97)), loop.ring ? Infinity : next - at);
-    for (const [k, more] of [0, ...(loop.harmony ?? [])].entries()) play({ midi: melodyNote(degree + more, { ...song, bar, center, strong: strong || k > 0 }), at, frames: loop.ring ? frames + loop.ring * sr : frames, level: accent(note.step) * (k ? 0.72 : 1), pan: k ? 0.3 * (k % 2 ? 1 : -1) : 0 });
+  const groups = phrases(notes.filter((note) => degreeOf(note.token) !== null), loop.sound), seven = { notes: loop.scale ?? 5 };
+  const strong = (note) => !loop.exact && (note.length >= 3 || note.step % 16 === 0 || (note.step % 4 === 0 && note.length >= 2));
+  groups.forEach((phrase, i) => {
+    const [note] = phrase, last = phrase.at(-1), at = when(note.step), next = groups[i + 1] ? when(groups[i + 1][0].step) : Infinity;
+    const frames = Math.min(Math.max(0.04 * sr, (when(last.step + last.length) - at) * (loop.gate ?? 0.97)), loop.ring ? Infinity : next - at);
+    for (const [k, more] of [0, ...(loop.harmony ?? [])].entries()) {
+      const midi = (n) => melodyNote(degreeOf(n.token) + more, { ...song, ...seven, bar: Math.floor(n.step / STEPS), center, strong: strong(n) || k > 0 });
+      play({ midi: midi(note), at, frames: loop.ring ? frames + loop.ring * sr : frames, level: accent(note.step) * (k ? 0.72 : 1), pan: k ? 0.3 * (k % 2 ? 1 : -1) : 0, path: pathOf(phrase, midi, { when, sr, sound: loop.sound }) });
+    }
   });
 }
 
