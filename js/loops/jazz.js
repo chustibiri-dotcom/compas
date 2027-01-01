@@ -21,8 +21,8 @@ export default {
     { name: 'Por arriba', kind: 'bass', sound: 'contrabajo', line: '1-3-5-7-8---7-5- 1-3-5-7-9-8-5-a-' },
   ],
   acordes: [
-    { name: 'Eléctrico', kind: 'chords', sound: 'rhodes', color: 2, voices: 4, center: 60, fx: { wobble: 4, room: 0.2 }, line: 'x--..x--......x- x--..x--..x-....' },
     { name: 'Piano', kind: 'chords', sound: 'piano', color: 2, voices: 4, center: 62, gate: 0.85, fx: { high: 6500, room: 0.25 }, line: '..x..x-...x..... ..x..x-...x..x..' },
+    { name: 'Eléctrico', kind: 'chords', sound: 'rhodes', color: 2, voices: 4, center: 60, fx: { wobble: 4, room: 0.2 }, line: 'x--..x--......x- x--..x--..x-....' },
     { name: 'Nube', kind: 'chords', sound: 'vibrafono', color: 2, voices: 4, center: 66, fx: { pan: 0.35, room: 0.45 }, line: 'x---------------' },
     { name: 'Guitarra', kind: 'chords', sound: 'guitarra', color: 1, voices: 4, center: 56, gate: 0.5, strum: 0.007, fx: { high: 3800, room: 0.15 }, line: 'x---x--ox---x--o' },
   ],
@@ -33,8 +33,8 @@ export default {
     { name: 'Vibráfono', kind: 'melody', sound: 'vibrafono', center: 66, scale: 7, ring: 0.5, fx: { room: 0.35 }, line: '2-4-6-8-9-8-6-4- 3-5-7-9-A-9-7-5- 1-3-5-7-8-7-5-3- 4-6-8-A-B-A-8-6-' },
   ],
   voz: [
-    { name: 'Uuh', kind: 'chords', sound: 'coro', color: 2, voices: 3, center: 65, gain: -2, fx: { high: 1500, room: 0.5 }, line: 'x-------........ ......x-x-......' },
-    { name: 'Pa-pa', kind: 'melody', sound: 'coro', center: 66, scale: 7, gate: 0.6, gain: -2, fx: { high: 3000, room: 0.35 }, line: '..0.2.4-....4.2. ................ ..1.3.5-....5.3. ................' },
     { name: 'Yes, yes', kind: 'taps', bars: 4, gain: -2, fx: { room: 0.15 }, hits: [{ step: 8, sample: 'yesyes' }, { step: 40, sample: 'dontstop' }] },
+    { name: 'Pa-pa', kind: 'melody', sound: 'coro', center: 66, scale: 7, gate: 0.6, gain: -2, fx: { high: 3000, room: 0.35 }, line: '..0.2.4-....4.2. ................ ..1.3.5-....5.3. ................' },
+    { name: 'Uuh', kind: 'chords', sound: 'coro', color: 2, voices: 3, center: 65, gain: -2, fx: { high: 1500, room: 0.5 }, line: 'x-------........ ......x-x-......' },
   ],
 };
