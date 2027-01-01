@@ -32,6 +32,24 @@ test('cada fila de una melodía lleva el nombre de su nota, en el tono del tema'
   assert.deepEqual(names(0, 'alegre'), ['Mi', 'Re', 'Do', 'La', 'Sol', 'Mi', 'Re', 'Do']);
 });
 
+test('una melodía de siete notas enseña las siete, y marca la del tono cada siete', () => {
+  const tune = { ...blank('melodia', song), scale: 7 }, lanes = lanesOf(tune, { ...song, key: 9, mood: 'melancolico' });
+  assert.deepEqual(lanes.map((l) => l.name), ['La', 'Sol', 'Fa', 'Mi', 'Re', 'Do', 'Si', 'La']); assert.deepEqual(lanes.filter((l) => l.home).map((l) => l.id), ['7', '0']);
+  assert.equal(alone(tune, '3').scale, 7, 'y al tocar una fila suena justo esa'); assert.equal('scale' in alone(blank('melodia', song), '3'), false);
+});
+
+test('en una guitarra española se puede pintar un rasgueado', () => {
+  const strum = { ...blank('acordes', song), sound: 'espanola' }, lane = lanesOf(strum).find((l) => l.name === 'Rasgueado'); assert.equal(lane.id, 'r'); assert.equal(cellAt(paint(strum, 'r', 4, 2), 'r', 5).on, true);
+  assert.ok(!lanesOf({ ...strum, sound: 'piano' }).some((l) => l.id === 'r')); assert.equal(lanesOf({ ...strum, sound: 'piano', line: 'r-'.padEnd(16, '.') }).find((l) => l.id === 'r').name, 'Rasgueado', 'si ya está puesto, se ve');
+});
+
+test('cada batería enseña sus propias piezas', () => {
+  const names = (kit) => lanesOf({ ...blank('bateria', song), kit }, song, { all: true }).map((l) => l.id);
+  for (const piece of ['palmasorda', 'tacon', 'castanuela', 'castanuelas']) { assert.ok(names('flamenco').includes(piece), piece); assert.ok(!names('funk').includes(piece)); assert.ok(!names('percu').includes(piece)); }
+  assert.ok(names('percu').includes('conga')); assert.ok(!names('flamenco').includes('conga'));
+  assert.ok(lanesOf({ ...blank('bateria', song), kit: 'funk', parts: { tacon: 'x'.padEnd(16, '.') } }).some((l) => l.id === 'tacon'), 'una pieza puesta se sigue viendo al cambiar de batería');
+});
+
 test('para oír una fila sola se toca justo la nota que pone', () => {
   const loop = alone({ ...blank('melodia', song), harmony: [2, 4] }, '2'); assert.equal(loop.bars, 1); assert.match(loop.line, /^2-/); assert.equal(loop.exact, true); assert.equal(loop.harmony, undefined);
   assert.equal(alone(blank('bajo', song), 'l').line[0], 'l');
@@ -40,8 +58,9 @@ test('para oír una fila sola se toca justo la nota que pone', () => {
 test('cualquier loop de la casa se puede abrir, y lo que se ve es lo que hay', () => {
   for (const loop of Object.values(LOOPS)) {
     if (loop.kind === 'crackle') { assert.equal(openLoop(loop), null); continue; }
+    if (loop.kind === 'taps') { assert.equal(openLoop(loop).hits.length, loop.hits.length); continue; } // los toques no van por casillas
     const open = openLoop(loop), lanes = lanesOf(open), bars = unitOf(open); assert.equal(open.bars, loopBars(loop), loop.id); assert.ok([1, 2, 4].includes(bars), loop.id); let count = 0; for (const lane of lanes) for (let s = 0; s < bars * 16; s++) if (cellAt(open, lane.id, s)?.start) count++;
-    const expected = loop.parts ? Object.values(loop.parts).reduce((n, line) => { const l = line.replace(/[\s|]/g, ''); return n + [...l.repeat(Math.ceil(bars * 16 / l.length)).slice(0, bars * 16)].filter((c) => c !== '.').length; }, 0) : (() => { const l = loop.line.replace(/[\s|]/g, ''); return [...l.repeat(Math.ceil(bars * 16 / l.length)).slice(0, bars * 16)].filter((c) => c !== '.' && c !== '-').length; })();
+    const expected = loop.parts ? Object.values(loop.parts).reduce((n, line) => { const l = line.replace(/[\s|]/g, ''); return n + [...l.repeat(Math.ceil(bars * 16 / l.length)).slice(0, bars * 16)].filter((c) => c !== '.').length; }, 0) : (() => { const l = loop.line.replace(/[\s|]/g, ''); return [...l.repeat(Math.ceil(bars * 16 / l.length)).slice(0, bars * 16)].filter((c) => c !== '.' && c !== '-' && c !== '/').length; })();
     assert.equal(count, expected, loop.id);
   }
 });
@@ -52,7 +71,7 @@ test('al alargar se repite lo que hay y al acortar se queda el principio', () =>
   let loop = resize(paint(blank('bateria', song), 'bombo', 0, 'X'), 1); loop = resize(loop, 2); assert.equal(cellAt(loop, 'bombo', 16).on, true); loop = paint(loop, 'bombo', 16, 'X'); assert.equal(cellAt(loop, 'bombo', 16), null); assert.equal(cellAt(loop, 'bombo', 0).on, true); assert.equal(resize(loop, 1).bars, 1); assert.equal(cellAt(resize(resize(loop, 1), 2), 'bombo', 16).on, true);
 });
 
-test('hay pinceles para golpes y para notas', () => { assert.deepEqual(BRUSHES.drums.map(([id]) => id), ['X', 'x', 'o', 'r']); assert.ok(BRUSHES.notes.every(([id]) => id > 0)); });
+test('hay pinceles para golpes y para notas', () => { assert.deepEqual(BRUSHES.drums.map(([id]) => id), ['X', 'x', 'o', 'r', 't']); assert.ok(BRUSHES.notes.every(([id]) => id > 0)); });
 
 test('lo que se toca en los samples cae en la casilla más cercana', () => {
   let loop = { ...blank('percusion', song), kind: 'taps', hits: [], bars: 2 }; delete loop.parts; delete loop.kit;

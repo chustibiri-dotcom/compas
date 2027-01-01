@@ -32,6 +32,13 @@ function resonator(x, out, freq, width, gain, sr) {
   for (let i = 0; i < x.length; i++) { const y = b * x[i] - a1 * y1 - a2 * y2; y2 = y1; y1 = y; out[i] += y; }
 }
 
+/** Solo lo que suena cerca de esa frecuencia. */
+function slit(x, freq, q, sr) {
+  const w = TAU * Math.min(freq, sr * 0.42) / sr, al = Math.sin(w) / 2 / q, a0 = 1 + al, b = al / a0, a1 = -2 * Math.cos(w) / a0, a2 = (1 - al) / a0, out = new Float32Array(x.length);
+  for (let i = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0; i < x.length; i++) { const y = b * (x[i] - x2) - a1 * y1 - a2 * y2; x2 = x1; x1 = x[i]; y2 = y1; y1 = y; out[i] = y; }
+  return out;
+}
+
 /** Forma del volumen: sube, cae hasta donde se sostiene y se apaga al soltar. */
 function shape(channels, sr, { attack = 0.004, decay = 1, sustain = 0, release = 0.05, hold, gain }) {
   const n = channels[0].length, up = Math.max(1, attack * sr), off = Math.round(hold * sr), last = Math.round(0.004 * sr), fall = Math.exp(-1 / (decay * sr)), drop = Math.exp(-1 / (release * sr));
@@ -174,12 +181,11 @@ export const SYNTHS = {
     osc(x, 'saw', f, 0.3, sr, { phase: rnd(), bend }); osc(x, 'pulse', f * 1.003, 0.12, sr, { phase: rnd(), bend }); sweep(x, sr, { base: 900 + f * 1.3, amount: 900 * level, decay: 0.25, resonance: 0.3 }); osc(x, 'sine', f, 0.42, sr, { phase: rnd(), bend });
     shape([x], sr, { attack: 0.008, decay: 2, sustain: 0.8, release: 0.09, hold, gain: 0.95 * level }); return [x, x];
   } },
-  cencerro: { release: 0.06, make(f, n, { sr, level, rnd, hold }) {
-    const x = new Float32Array(n), out = new Float32Array(n), ring = new Float32Array(n); // dos ondas que no encajan del todo: de ahí el sonido a metal
-    osc(x, 'pulse', f, 0.5, sr, { phase: rnd() }); osc(x, 'pulse', f * 1.4815, 0.42, sr, { phase: rnd() });
-    resonator(x, ring, f * 1.5, f * 1.3, 1.3, sr); resonator(x, ring, f * 4.5, f * 2, 0.8, sr);
-    for (let i = 0; i < n; i++) { const t = i / sr; out[i] = Math.tanh(2.1 * (ring[i] + 0.22 * x[i])) * (0.55 * Math.exp(-t / 0.018) + 0.45 * Math.exp(-t / 0.17)); }
-    shape([out], sr, { attack: 0.0006, decay: 1, sustain: 1, release: 0.06, hold, gain: 1.05 * level }); return [out, out];
+  cencerro: { release: 0.03, make(f, n, { sr, level, rnd }) {
+    const x = new Float32Array(n), out = new Float32Array(n); // dos ondas que no encajan del todo, oídas por una rendija muy aguda: de ahí el sonido a metal
+    osc(x, 'pulse', f, 0.5, sr, { phase: rnd() }); osc(x, 'pulse', f * 1.4815, 0.5, sr, { phase: rnd() }); const shine = slit(x, f * 4.9, 1, sr);
+    for (let i = 0; i < n; i++) { const t = i / sr; out[i] = level * (1.25 * Math.tanh(3 * shine[i] + 0.18 * x[i]) * (0.6 * Math.exp(-t / 0.012) + 0.4 * Math.exp(-t / 0.1)) + 0.25 * (rnd() - 0.5) * Math.exp(-t / 0.002)) * Math.min(1, i / 12, (n - 1 - i) / 200); }
+    return [out, out];
   } },
   robot: { release: 0.06, make(f, n, { sr, level, rnd, hold }) {
     const source = new Float32Array(n), out = [new Float32Array(n), new Float32Array(n)], phase = rnd(); // una onda plana que pasa por la boca: «uo-a»

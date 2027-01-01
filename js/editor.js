@@ -1,15 +1,15 @@
 // Lo que se ve y se toca al editar un loop: filas de casillas, sea batería, bajo, acordes o melodía.
 import { STEPS, fill, readDrums, readLine, writeLine, toggleDrum, putNote, cutNote } from './patterns.js';
-import { PIECES, DRUM_PIECES, PERCUSSION_PIECES } from './sounds.js';
+import { PIECES, piecesOf } from './sounds.js';
 import { degreeOf, tokenOf, loopBars } from './render.js';
 import { KEYS, melodyNote } from './theory.js';
 import { loopsOf } from './loops/index.js';
 
 /** Con qué se pinta: en la batería, la fuerza; en las notas, lo que duran (en casillas). */
-export const BRUSHES = { drums: [['X', 'Fuerte'], ['x', 'Normal'], ['o', 'Suave'], ['r', 'Doble']], notes: [[1, 'Corta'], [2, 'Media'], [4, 'Larga'], [8, 'Muy larga']] };
+export const BRUSHES = { drums: [['X', 'Fuerte'], ['x', 'Normal'], ['o', 'Suave'], ['r', 'Doble'], ['t', 'Tresillo']], notes: [[1, 'Corta'], [2, 'Media'], [4, 'Larga'], [8, 'Muy larga']] };
 const BASIC = { bateria: ['bombo', 'caja', 'palmas', 'charles', 'abierto', 'aro'], percusion: ['shaker', 'conga', 'tumba', 'bongo', 'cencerro', 'palmada'] };
 const NAMES = { 9: 'Muy aguda', 8: 'Aguda', 7: 'Séptima', 6: 'Sexta', 5: 'Quinta', 4: 'Cuarta', 3: 'Tercera', 2: 'Segunda', 1: 'Base', l: 'Grave', A: 'Enlace ↓', a: 'Enlace ↑', m: 'Apagada' };
-const BASS = [...'9876543Aa21lm'], SHOWN = { bass: [...'87531l'], chords: [...'xo54321'] };
+const SPANISH = ['espanola', 'nylon'], BASS = [...'9876543Aa21lm'], SHOWN = { bass: [...'87531l'], chords: [...'xo54321'] };
 
 const isLine = (loop) => typeof loop.line === 'string';
 export const isEmpty = (loop) => (loop.hits ? !loop.hits.length : isLine(loop) ? !/[^.\-/\s|]/.test(loop.line) : !Object.keys(loop.parts ?? {}).length);
@@ -44,22 +44,22 @@ const tidy = (line, bars) => writeLine(readLine(line, bars), bars);
 /** Filas del editor: { id, name, home? }. Las de notas van de agudo a grave. `all`: también las que no se usan. */
 export function lanesOf(loop, song, { all = false } = {}) {
   if (loop.kind === 'drums') {
-    const pieces = loop.kit === 'percu' ? PERCUSSION_PIECES : DRUM_PIECES, used = Object.keys(loop.parts), basic = BASIC[loop.kit === 'percu' ? 'percusion' : 'bateria'];
+    const pieces = piecesOf(loop.kit), used = Object.keys(loop.parts), basic = BASIC[loop.kit === 'percu' ? 'percusion' : 'bateria'];
     const shown = pieces.filter((p) => all || basic.includes(p) || used.includes(p)), other = used.filter((p) => !pieces.includes(p));
     return [...basic.filter((p) => shown.includes(p)), ...shown.filter((p) => !basic.includes(p)), ...other].map((id) => ({ id, name: PIECES[id]?.[0] ?? id }));
   }
   const used = new Set(readLine(loop.line, unitOf(loop)).map((n) => n.token));
   if (loop.kind === 'melody') {
-    const degrees = [...used].map(degreeOf).filter((d) => d !== null), top = Math.max(7, ...degrees), low = Math.min(0, ...degrees);
-    return Array.from({ length: top - low + 1 }, (_, i) => top - i).map((d) => ({ id: tokenOf(d), name: song ? KEYS[melodyNote(d, { ...song, bar: 0 }) % 12] : '', home: d % 5 === 0 }));
+    const { scale = 5 } = loop, degrees = [...used].map(degreeOf).filter((d) => d !== null), top = Math.max(7, ...degrees), low = Math.min(0, ...degrees);
+    return Array.from({ length: top - low + 1 }, (_, i) => top - i).map((d) => ({ id: tokenOf(d), name: song ? KEYS[melodyNote(d, { ...song, bar: 0, notes: scale }) % 12] : '', home: d % scale === 0 }));
   }
   if (loop.kind === 'bass') return BASS.filter((t) => SHOWN.bass.includes(t) || used.has(t) || all).map((id) => ({ id, name: NAMES[id], home: id === '1' || id === '8' }));
-  const extra = [...used].filter((t) => !SHOWN.chords.includes(t) && t !== 'X' && t !== 'k').sort().reverse();
-  return [...(used.has('X') ? [{ id: 'X', name: 'Fuerte' }] : []), { id: 'x', name: 'Acorde', home: true }, { id: 'o', name: 'Suave' }, ...(used.has('k') || loop.sound === 'guitarra' ? [{ id: 'k', name: 'Apagado' }] : []), ...[...extra, ...'54321'].map((id) => ({ id, name: `Nota ${id}` }))];
+  const extra = [...used].filter((t) => !SHOWN.chords.includes(t) && !'Xkr'.includes(t)).sort().reverse();
+  return [...(used.has('X') ? [{ id: 'X', name: 'Fuerte' }] : []), { id: 'x', name: 'Acorde', home: true }, { id: 'o', name: 'Suave' }, ...(used.has('k') || loop.sound === 'guitarra' ? [{ id: 'k', name: 'Apagado' }] : []), ...(used.has('r') || SPANISH.includes(loop.sound) ? [{ id: 'r', name: 'Rasgueado' }] : []), ...[...extra, ...'54321'].map((id) => ({ id, name: `Nota ${id}` }))];
 }
 
 /** Una fila sola, para oírla: justo la nota que pone, sin acomodarla al acorde. */
-export const alone = ({ kind, row, sound, style }, lane) => ({ kind, row, sound, style, line: `${lane}---${'.'.repeat(STEPS - 4)}`, bars: 1, name: '', id: 'nota', exact: true });
+export const alone = ({ kind, row, sound, style, scale }, lane) => ({ kind, row, sound, style, ...(scale && { scale }), line: `${lane}---${'.'.repeat(STEPS - 4)}`, bars: 1, name: '', id: 'nota', exact: true });
 
 /** Lo que hay en una casilla: null o { on, start, level, hits }. */
 export function cellAt(loop, lane, step) {

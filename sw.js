@@ -1,6 +1,6 @@
 // Hace que Compás funcione sin conexión.
 // VERSION y SHELL los escribe «npm run preparar»; no se tocan a mano.
-const VERSION = '5f81af54b0b2';
+const VERSION = 'f52ed47e68e3';
 const SHELL = [
  "./",
  "manifest.webmanifest",
@@ -34,13 +34,21 @@ const SHELL = [
  "js/library.js",
  "js/listen.js",
  "js/live.js",
+ "js/loops/costa.js",
+ "js/loops/drill.js",
+ "js/loops/electro.js",
+ "js/loops/flamenco.js",
  "js/loops/funk.js",
  "js/loops/hiphop.js",
  "js/loops/house.js",
  "js/loops/index.js",
+ "js/loops/jazz.js",
  "js/loops/lofi.js",
+ "js/loops/phonk.js",
  "js/loops/reggae.js",
  "js/loops/regueton.js",
+ "js/loops/soul.js",
+ "js/loops/trap.js",
  "js/maker.js",
  "js/mic.js",
  "js/models.js",

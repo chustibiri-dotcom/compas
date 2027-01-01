@@ -1,7 +1,7 @@
 // Toca una partitura y devuelve el loop en audio, listo para repetirse sin costura.
 import { STEPS, readDrums, readLine, barsOf } from './patterns.js';
 import { voicings, melodyNote, bassNote, chordTones } from './theory.js';
-import { SOUNDS, KITS, PIECES, isSynth } from './sounds.js';
+import { SOUNDS, KITS, PIECES, STAND_IN, isSynth } from './sounds.js';
 import { playSynth, SYNTHS } from './synths.js';
 import { random, seedOf, loudness, gainLoop, softLimit, peakOf, dbToGain, filterLoop, driveLoop, crushLoop, chorusLoop, wobbleLoop, echoLoop, roomLoop, pumpLoop, panLoop } from './dsp.js';
 
@@ -48,7 +48,12 @@ function player(out, sound, bank, sr, rnd) {
       return;
     }
     if (!samples.notes.length) return;
-    const [base, data] = samples.notes.reduce((best, note) => (Math.abs(note[0] - midi) < Math.abs(best[0] - midi) ? note : best));
+    const nearest = (notes) => notes.reduce((best, note) => (Math.abs(note[0] - midi) < Math.abs(best[0] - midi) ? note : best));
+    let [base, data] = nearest(samples.notes);
+    if (info.hand) { // la misma nota, a veces desde la grabación de al lado: dos púas seguidas nunca suenan iguales
+      const others = samples.notes.filter(([note]) => note !== base && Math.abs(note - midi) <= 4);
+      if (others.length && rnd() < 0.45) [base, data] = nearest(others);
+    }
     const width = info.pan ? Math.max(-1, Math.min(1, (midi - 60) / 24)) * info.pan : 0;
     place(out, data, data, {
       at: when, ratio: 2 ** ((midi - base) / 12) * samples.sr / sr, gain: force ** 1.25, pan: pan + width,
@@ -79,7 +84,7 @@ function drums(out, loop, ctx) {
   for (const { step, part, level, hits, span = 1 } of events) {
     // Los golpes flojos tienen su propia grabación: un golpe suave no es uno fuerte más bajito.
     const soft = part === 'caja' && level < 0.6 && 'cajasuave' in kit.pieces ? 'cajasuave' : part === 'charles' && level < 0.6 && 'charles2' in kit.pieces ? 'charles2' : part === 'shaker' && level < 0.6 && 'shaker2' in kit.pieces ? 'shaker2' : part;
-    const data = kit.pieces[soft];
+    const data = kit.pieces[soft] ?? kit.pieces[STAND_IN[part]];
     if (!data) continue;
     const force = soft !== part ? 0.95 : level, slot = span * total / bars / STEPS, late = (loop.late?.[part] ?? 0) / 1000 * sr;
     for (let h = 0; h < hits; h++) {
@@ -94,9 +99,9 @@ function drums(out, loop, ctx) {
 }
 
 function taps(out, loop, { bank, sr, when }) {
-  for (const { step, sample, level = 1, pan = 0 } of loop.hits) {
+  for (const { step, sample, level = 1, pan = 0, shift = 0 } of loop.hits) {
     const sound = bank.sample(sample); if (!sound) continue;
-    place(out, sound.channels[0], sound.channels[1] ?? sound.channels[0], { at: when(step), ratio: sound.sr / sr, gain: level, pan });
+    place(out, sound.channels[0], sound.channels[1] ?? sound.channels[0], { at: when(step), ratio: sound.sr / sr * 2 ** (shift / 12), gain: level, pan });
   }
 }
 
@@ -125,9 +130,15 @@ function chords(out, loop, { song, sr, when, rnd, bank, bars }) {
     if (token === 'k') { // rasgueo apagado
       const scratch = bank.notes('chasquido'); scratch?.notes.slice(1, 4).forEach(([, data], i) => place(out, data, data, { at: at + i * 0.004 * sr, ratio: scratch.sr / sr, gain: 0.5, hold: 0.05 * sr, release: 0.02 * sr })); continue;
     }
+    if (token === 'r') { // rasgueado: golpes seguidos de media casilla, cada vez más fuertes, abajo y arriba
+      const strokes = length * 2, gap = (when(step + length) - at) / strokes;
+      for (let n = 0; n < strokes; n++) (n % 2 ? notes.toReversed() : notes).forEach((midi, i) => play({ midi, at: at + n * gap, frames: gap * 1.3, level: 0.42 + 0.4 * n / (strokes - 1), extra: i * strum * 0.3 }));
+      up = false; continue;
+    }
     if (CHORD_LEVEL[token]) {
-      const level = CHORD_LEVEL[token] * (0.9 + 0.1 * (step % 4 === 0)), order = up && strum ? notes.toReversed() : notes;
-      order.forEach((midi, i) => play({ midi, at, frames: held, level: level * (1 - 0.04 * i), extra: i * strum }));
+      const hand = SOUNDS[loop.sound]?.hand, back = up && strum, level = CHORD_LEVEL[token] * (0.9 + 0.1 * (step % 4 === 0)) * (hand && back ? 0.88 : 1), order = back ? notes.toReversed() : notes;
+      const pace = strum * (hand ? 0.7 + 0.6 * rnd() : 1); // la mano no siempre va a la misma prisa, y hacia arriba no llega a la cuerda más grave
+      (hand && back && order.length > 3 ? order.slice(0, -1) : order).forEach((midi, i) => play({ midi, at, frames: held, level: level * (1 - 0.04 * i), extra: i * pace }));
       up = !up;
       if (low) play({ midi: 36 + (((chordTones(song.key, song.mood, bar, 0)[0] - 36) % 12) + 12) % 12, at, frames: held, level: level * 0.9 });
     } else {

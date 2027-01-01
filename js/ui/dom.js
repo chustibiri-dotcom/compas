@@ -87,3 +87,5 @@ export function slider({ min, max, step, value, label, oninput, onchange, ...res
 }
 
 export const loading = () => h('div', { class: 'loading', 'aria-label': 'Cargando' }, h('i'), h('i'), h('i'));
+/** En una tira que se desliza, lleva a la vista lo que está elegido. */
+export const reveal = (strip) => { const on = strip.querySelector('[aria-pressed=true]'); if (on && on.offsetLeft + on.offsetWidth > strip.offsetLeft + strip.clientWidth) strip.scrollLeft = on.offsetLeft - strip.offsetLeft - 40; };

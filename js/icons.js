@@ -2,6 +2,16 @@ import { toEnglish } from './translate.js';
 
 // icono | nombre | palabras en inglés que lo eligen. Con «~» detrás, solo si no hay nada más concreto.
 const TABLE = `
+raised-fist|Puño|fist,rise up~
+raised-hand|Mano|stop hand,high five
+victory-hand|Victoria|victory,peace sign
+infinity|Infinito|infinity,endless,nonstop
+sunglasses|Gafas de sol|sunglasses,cool~,funky
+rose|Rosa|rose,flamenco,ole
+dvd|Disco|dvd,cd,disc,scratch~
+glowing-star|Estrella brillante|glow,shimmer,wind chimes
+folding-hand-fan|Abanico|fan~,castanets,castanet
+high-heeled-shoe|Tacón|heels,high heels,tap dance
 woman-dancing|Baile|dance,dancing,dancer
 raising-hands|Manos arriba|hands up,hands
 flexed-biceps|Fuerza|strength,strong~,power~

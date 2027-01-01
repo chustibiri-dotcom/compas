@@ -9,7 +9,7 @@ Para hacer música con los dedos sin saber música: montar una base, soltar samp
 ## Qué hace
 
 - **Rejilla** de seis filas (batería, percusión, bajo, acordes, melodía y voz) por ocho columnas. Un loop entra en el compás siguiente; uno por fila. El número de arriba lanza la columna entera.
-- **Seis estilos** ya montados: lo-fi, house, reguetón, funk, reggae y hip hop. Se pueden mezclar.
+- **Seis estilos** ya montados: lo-fi, house, reguetón, funk, reggae y hip hop. Se pueden mezclar. El hip hop viene en nueve tipos: clásico, jazz, soul, Costa Oeste, vieja escuela, trap, drill, phonk y flamenco.
 - **Tempo, tono y aire**: al cambiarlos, todos los loops se rehacen y siguen encajando.
 - **Hacer loops**: marcando casillas, tocando los samples, con la voz, con IA, buscando en bancos o desde un archivo.
 - **Samples** que se sueltan al instante y **efectos** que duran mientras se aprietan.
@@ -21,6 +21,7 @@ Para hacer música con los dedos sin saber música: montar una base, soltar samp
 ## Decisiones
 
 - **Los loops de fábrica son partituras, no grabaciones.** Se escriben con grados de la escala y del acorde y la app los toca con instrumentos muestreados o sintetizados. Así cualquier loop encaja en cualquier tema, tempo y tono, y se puede abrir y cambiar.
+- **Un estilo puede tener tipos.** Cada tipo es un estilo completo (sus loops, su tema y sus samples) que dice a qué familia pertenece; en pantalla se elige primero la familia y después el tipo. Los nombres internos de los loops no cambian nunca, porque los temas guardados los buscan por ellos.
 - **Compases exactos.** Cada compás dura un número entero de muestras, igual para todas las filas; los finales de las notas se pliegan al principio del loop. Nada se desplaza por mucho que suene.
 - **Una progresión de cuatro acordes por tema** («aire»). Bajo, acordes y melodía la siguen, y las notas largas de la melodía van siempre a una nota del acorde.
 - **El micrófono solo se abre mientras se graba**: con él abierto, iOS baja y empeora lo que suena. Con auriculares se oye la música; sin ellos, la app la calla y marca el compás en pantalla. El retraso se mide y se corrige.
@@ -32,7 +33,7 @@ Para hacer música con los dedos sin saber música: montar una base, soltar samp
 - **La frase no la toca nadie.** El modelo de texto solo traduce si hace falta y convierte en una indicación la manera que se ha escrito. Si la traducción falla, se dice y no se cobra: mejor que oírla en el idioma que no era.
 - **Las versiones se prueban en su sitio.** Lo que llega se pone en el pad o en la fila y suena; elegir otra lo cambia ahí mismo, y al cerrar se quedan solo la elegida y lo que había (con *Deshacer*).
 - **Todo lo que se graba, se busca o se crea pasa por el mismo camino**: se mide su tempo y su tonalidad, se estira o se corta a compases justos y se iguala de volumen.
-- Instrumentos y samples libres (CC0, y CC BY con su crédito en *Ajustes*). De lo hecho con IA, dentro de la app solo van quince frases cortas de Kokoro, que es libre. Lo que se crea con Venice es de quien lo crea y no se reparte con la app.
+- Instrumentos y samples libres (CC0, CC BY y MIT, con su crédito en *Ajustes*). De lo hecho con IA, dentro de la app solo van frases cortas de Kokoro, que es libre. Lo que se crea con Venice es de quien lo crea y no se reparte con la app.
 
 ## Piezas
 

@@ -29,7 +29,8 @@ const loudest = async (page, ms = 500) => { let top = 0; for (const end = Date.n
 const sparkle = async (page, ms = 1200) => { let top = -200; for (const end = Date.now() + ms; Date.now() < end;) { top = Math.max(top, await page.evaluate(() => { const a = window.salida, x = new Float32Array(a.frequencyBinCount); a.smoothingTimeConstant = 0; a.getFloatFrequencyData(x); const hz = a.context.sampleRate / a.fftSize; return Math.max(...x.slice(Math.round(5000 / hz), Math.round(12000 / hz))); })); await page.waitForTimeout(25); } return top; };
 const quiet = async (page) => { await page.waitForTimeout(120); assert.ok(await loudest(page, 300) < 0.003, 'tendría que estar en silencio'); };
 const on = (page) => page.$$eval('.cell.on', (els) => els.map((e) => e.dataset.at));
-const sounding = (page, list, ms = 9000) => page.waitForFunction((want) => JSON.stringify([...document.querySelectorAll('.cell.on')].map((e) => e.dataset.at)) === want, JSON.stringify(list), { timeout: ms });
+/** Espera a que suenen justo esos cuadros. Con ocho pruebas a la vez, preparar seis loops puede pasar de cinco segundos. */
+const sounding = (page, list, ms = 20000) => page.waitForFunction((want) => JSON.stringify([...document.querySelectorAll('.cell.on')].map((e) => e.dataset.at)) === want, JSON.stringify(list), { timeout: ms });
 const cell = (row, column) => `[data-at="${row},${column}"]`;
 const text = (page, selector) => page.textContent(selector);
 const said = (page, pattern) => page.waitForFunction((p) => new RegExp(p).test(document.querySelector('#toasts').textContent), pattern.source);
@@ -388,6 +389,21 @@ test('temas: empezar uno, cambiarle el nombre, copiarlo, borrarlo y recuperarlo'
   await page.getByRole('button', { name: 'Borrar Playa 2' }).tap(); await said(page, /Playa 2» borrado/); await page.locator('.toast button', { hasText: 'Deshacer' }).tap(); await page.getByRole('button', { name: 'Abrir Playa', exact: true }).tap(); await closed(page); assert.equal(await text(page, '#song'), 'Playa'); await page.reload(); await ready(page); assert.equal(await text(page, '#song'), 'Playa');
 });
 
+test('hip hop: los nueve tipos se despliegan y cada uno empieza su tema', IPHONE, async (page) => {
+  await page.tap('#visor'); assert.equal(await page.locator('dialog .item', { hasText: 'Azotea' }).count(), 1, 'de serie hay un tema por estilo'); const more = page.locator('dialog .styles .key', { hasText: 'Hip hop' }), types = page.locator('dialog .types button');
+  assert.equal(await types.count(), 9); assert.equal(await types.first().isVisible(), false); await more.tap(); assert.equal(await more.getAttribute('aria-expanded'), 'true'); await types.first().waitFor(); assert.match(await types.nth(1).textContent(), /^Jazz.*90/);
+  await more.tap(); await types.first().waitFor({ state: 'hidden' }); await more.tap(); await types.filter({ hasText: 'Flamenco' }).tap(); await closed(page); assert.equal(await text(page, '#song'), 'Tablao'); assert.equal(await text(page, '#tempo b'), '96');
+  await page.tap('.scene >> nth=0'); await sounding(page, [0, 1, 2, 3, 4, 5].map((r) => `${r},0`)); await loud(page); assert.ok(await page.locator('[data-slot]', { hasText: '¡Olé!' }).count());
+  await page.tap('#visor'); assert.match(await text(page, 'dialog .item.current'), /Tablao.*Hip hop flamenco · 96/);
+});
+
+test('hip hop: en la lista de loops se elige también el tipo', IPHONE, async (page) => {
+  await page.tap(`${cell(0, 4)}`); const families = page.locator('dialog [aria-label="Estilo"]'), types = page.locator('dialog [aria-label="Tipo"]'); await families.waitFor(); assert.equal(await families.locator('.chip').count(), 6); assert.equal(await types.isVisible(), false, 'el lo-fi no tiene tipos');
+  await families.getByText('Hip hop').tap(); await types.waitFor(); assert.equal(await types.locator('.chip').count(), 9); assert.equal(await types.locator('[aria-pressed=true]').textContent(), 'Clásico');
+  await types.getByText('Drill').tap(); assert.equal(await families.locator('[aria-pressed=true]').textContent(), 'Hip hop'); await page.getByRole('button', { name: 'Poner Cojera' }).tap(); await closed(page); assert.match(await text(page, cell(0, 4)), /Cojera/);
+  assert.equal(await text(page, '#tempo b'), '82', 'el tema sigue siendo el que era');
+});
+
 test('grabar lo que se toca deja un MP3 que suena y se puede compartir', IPHONE, async (page) => {
   await page.evaluate(() => { navigator.canShare = undefined; }); await page.tap('#record'); await page.waitForSelector('#record.on'); await page.tap('.scene >> nth=0'); await sounding(page, [0, 1, 2, 3, 4, 5].map((r) => `${r},0`)); await page.waitForTimeout(3000); assert.match(await text(page, '#record'), /0:0[2-9]/); await page.tap('#record'); await said(page, /toma 1» guardada/);
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('.toast button', { hasText: 'Compartir' }).tap()]), file = await readFile(await download.path()); assert.match(download.suggestedFilename(), /^Noche lenta, toma 1\.mp3$/);
@@ -420,7 +436,7 @@ test('los ajustes están arriba en la hoja de temas, y las dos tandas de samples
 test('funciona sin conexión: arranca, suena y se cambia de estilo', { ...IPHONE, serviceWorkers: 'allow' }, async (page, { context }) => {
   const read = async (file) => JSON.parse(await readFile(new URL(`../${file}`, import.meta.url))), { sounds } = await read('sonidos/indice.json'), { notas, baterias } = await read('instrumentos/indice.json'), files = sounds.length + Object.keys(notas).length + Object.keys(baterias).length;
   await until(() => page.evaluate(async (all) => (await (await caches.open('compas-sonidos')).keys()).length >= all, files), 45000); await context.setOffline(true); await page.reload(); await ready(page);
-  await page.tap('.scene >> nth=0'); await sounding(page, [0, 1, 2, 3, 4, 5].map((r) => `${r},0`)); await loud(page); await page.tap('#visor'); await page.locator('dialog .styles .key', { hasText: 'Hip hop' }).tap(); await closed(page); await page.tap('.scene >> nth=1'); await page.waitForFunction(() => document.querySelectorAll('.cell.on').length >= 5, null, { timeout: 15000 }); await page.tap('[data-slot="0"]'); await page.waitForSelector('[data-slot="0"].on');
+  await page.tap('.scene >> nth=0'); await sounding(page, [0, 1, 2, 3, 4, 5].map((r) => `${r},0`)); await loud(page); await page.tap('#visor'); await page.locator('dialog .styles .key', { hasText: 'Hip hop' }).tap(); await page.locator('dialog .types button', { hasText: 'Drill' }).tap(); await closed(page); await page.tap('.scene >> nth=1'); await page.waitForFunction(() => document.querySelectorAll('.cell.on').length >= 5, null, { timeout: 15000 }); await page.tap('[data-slot="0"]'); await page.waitForSelector('[data-slot="0"].on');
   await page.tap('#visor'); await page.tap('dialog header [aria-label=Ajustes]'); await page.waitForFunction(() => /funciona sin conexión/.test(document.querySelector('dialog').textContent));
 }, { services: false });
 

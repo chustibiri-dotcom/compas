@@ -4,7 +4,8 @@ Una mesa de loops para iPhone y iPad. Se tocan cuadros de colores y todo entra a
 
 ![Compás en un iPad y en un iPhone](docs/compas.png)
 
-- **138 loops de serie** en seis estilos: lo-fi, house, reguetón, funk, reggae y hip hop. Se mezclan entre ellos.
+- **322 loops de serie** en seis estilos: lo-fi, house, reguetón, funk, reggae y hip hop. Se mezclan entre ellos.
+- **Hip hop de nueve tipos:** clásico, jazz, soul, Costa Oeste, vieja escuela, trap, drill, phonk y flamenco. Cada uno trae su batería, sus instrumentos, su tema y sus samples.
 - **Tempo y tono:** al cambiarlos, cambian todos los loops a la vez.
 - **Samples y efectos:** 16 samples por tema y ocho efectos que duran mientras se aprietan.
 - **Voz:** se graba encima de la música y se convierte en un loop, con ocho efectos.
@@ -28,7 +29,7 @@ La app es una web. Hace falta que esté publicada en una dirección `https://`.
 3. Ábrela desde el icono.
 
 Instálala **antes** de hacer temas o poner claves: lo que se guarda en Safari no pasa a la app instalada.
-La primera vez déjala abierta un minuto con wifi. Guarda unos 12 MB y después funciona sin conexión.
+La primera vez déjala abierta un minuto con wifi. Guarda unos 17 MB y después funciona sin conexión.
 
 ## Uso
 
@@ -36,7 +37,7 @@ La primera vez déjala abierta un minuto con wifi. Guarda unos 12 MB y después 
 |---|---|
 | Que suene un loop | Toca su cuadro. Entra al empezar el compás siguiente y sustituye al que sonaba en su fila. Si lo tocas otra vez, para |
 | Cambiar todo de golpe | Toca el número de arriba: lanza la columna entera |
-| Cambiar de estilo, abrir o copiar un tema | Toca el nombre del tema |
+| Cambiar de estilo, abrir o copiar un tema | Toca el nombre del tema. *Hip hop* se despliega para elegir el tipo |
 | Ver o cambiar un loop | Mantenlo pulsado, o toca el lápiz y luego el loop |
 | Cambiar un sample | Mantenlo pulsado |
 | Hacer un loop nuevo | *+ Loop*, o toca un hueco vacío |
@@ -115,9 +116,11 @@ Los loops están escritos para esta app. Los tocan instrumentos grabados por otr
 
 - **Piano eléctrico:** samples are from (or based on) jRhodes3d - https://github.com/sfzinstruments/jlearman.jRhodes3d, de Jeffrey Learman, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Bajo, contrabajo, guitarras y varias percusiones (CC0):** [Karoryfer Samples](https://www.karoryfer.com/karoryfer-samples): [Growlybass](https://github.com/sfzinstruments/karoryfer.growlybass), [Meatbass](https://github.com/sfzinstruments/karoryfer.meatbass), [Shinyguitar](https://github.com/sfzinstruments/karoryfer.shinyguitar), [Black And Green Guitars](https://github.com/sfzinstruments/karoryfer.black-and-green-guitars) y [Gogodze Phu Vol I](https://github.com/sfzinstruments/karoryfer.gogodze-phu-vol-i).
-- **Pianos, saxo, armónica, kalimba, vibráfono, marimba y percusión (CC0):** [Versilian Community Sample Library](https://github.com/sgossner/VCSL).
+- **Guitarra española (CC0):** [Spanish Classical Guitar](https://github.com/freepats/spanish-classical-guitar), de FreePats.
+- **Pianos, arpa, saxo, armónica, kalimba, vibráfono, marimba, cajón, campanas y percusión (CC0):** [Versilian Community Sample Library](https://github.com/sgossner/VCSL).
 - **Cuerdas, metales, trompeta con sordina y flauta (CC0):** [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE).
 - **Baterías (CC0):** [Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums), [Big Rusty Drums](https://github.com/sfzinstruments/karoryfer.big-rusty-drums) y samples de [Sonic Pi](https://github.com/sonic-pi-net/sonic-pi). El resto, sintetizadas para esta app.
+- **Coros, golpe de orquesta, castañuelas, vibraslap y scratch:** [Fluid R3](https://packages.ubuntu.com/source/noble/fluid-soundfont), © 2000-2002, 2008 Frank Wen, 2008 Toby Smithe, [licencia MIT](instrumentos/LICENSE-fluid-r3.txt). Las notas de los coros y de la orquesta vienen de [midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts), de Benjamin Gleitzman, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). En esta app están recortadas, tratadas e igualadas de volumen.
 - **Frases («¡Vamos!», «Let's go!»…):** voz sintética, hecha con inteligencia artificial con [Kokoro](https://github.com/hexgrad/kokoro) (Apache 2.0).
 - **Muelle, lluvia, mar y risas (CC BY 4.0):** "Oculus Audio Pack 01" by Oculus VR, LLC (https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/), licensed under CC BY 4.0. En esta app se han recortado, mezclado e igualado de volumen.
 - **Los demás samples:** cada uno guarda su autor, su licencia y su enlace. La lista completa está en *Ajustes → Créditos y licencias*.

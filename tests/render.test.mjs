@@ -46,6 +46,13 @@ test('el platillo cerrado corta al abierto', () => {
   assert.ok(closedOnly.length === c.length);
 });
 
+test('al cambiar de batería, un golpe que la nueva no tiene suena con el que más se le parece', () => {
+  const click = (gain) => Float32Array.from({ length: 200 }, (_, i) => (i === 0 ? gain : 0)), pieces = { bombo: click(1), palmas: click(0.5) }, bank = { ...toyBank(), kit: () => ({ sr: SR, pieces }) };
+  const at = (parts) => clicks(renderLoop(drums(parts), song, bank, SR).channels[0]);
+  assert.deepEqual(at({ palmasorda: '....x...........' }), at({ palmas: '....x...........' }), 'una palma sorda es una palma'); assert.deepEqual(at({ bombo: 'x...............', palmasorda: '........x.......' }), [0, 48000]);
+  assert.equal(peak(renderLoop(drums({ tacon: 'x...' }), song, bank, SR).channels[0]), 0, 'si tampoco está el sustituto, calla sin romperse');
+});
+
 test('un redoble mete tres golpes dentro de la casilla', () => {
   const out = renderLoop(drums({ charles: '....R...........' }), song, toyBank(), SR);
   assert.deepEqual(clicks(out.channels[0]), [24000, 26000, 28000]);
@@ -102,6 +109,25 @@ test('los sintetizadores también se tocan desde una partitura', () => {
 test('un loop tocado con los samples los coloca en sus casillas', () => {
   const loop = { id: 't', row: 'percusion', kind: 'taps', bars: 1, hits: [{ step: 0, sample: 'a', level: 1 }, { step: 6, sample: 'b', level: 1 }] };
   assert.deepEqual(clicks(renderLoop(loop, song, toyBank(), SR).channels[0]), [0, 36000]);
+});
+
+test('un sample se puede soltar más grave o más agudo, como al frenar o acelerar un disco', () => {
+  const bank = { ...toyBank(), sample: () => ({ sr: SR, channels: [sine(440, 1)] }) }, play = (hit) => renderLoop({ id: 't', row: 'voz', kind: 'taps', bars: 1, hits: [{ step: 0, sample: 'a', ...hit }] }, song, bank, SR).channels[0];
+  const end = (x) => { let i = x.length - 1; while (i > 0 && Math.abs(x[i]) < 1e-4) i--; return i; };
+  assert.ok(Math.abs(cents(pitch(play({}).subarray(4000)), 440)) < 5); assert.ok(Math.abs(cents(pitch(play({ shift: -5 }).subarray(4000)), 440) + 500) < 5); assert.ok(Math.abs(end(play({ shift: -12 })) / end(play({})) - 2) < 0.01, 'una octava abajo dura el doble');
+});
+
+test('el rasgueado es una ráfaga de golpes que crece, a media casilla cada uno', () => {
+  const bank = { ...toyBank(), notes: () => ({ sr: SR, notes: [[60, sine(262, 0.03)]] }) }, x = renderLoop({ id: 'r', row: 'acordes', kind: 'chords', sound: 'prueba', bars: 1, voices: 1, line: 'r---............' }, song, bank, SR).channels[0];
+  const strokes = Array.from({ length: 9 }, (_, k) => [peak(x.subarray(k * 3000, k * 3000 + 1200)), peak(x.subarray(k * 3000 + 2000, k * 3000 + 2990))]);
+  for (let k = 0; k < 8; k++) { assert.ok(strokes[k][0] > 0.01 && strokes[k][1] < 0.001, `golpe ${k + 1} suelto`); if (k) assert.ok(strokes[k][0] > strokes[k - 1][0], 'cada vez más fuerte'); } assert.equal(strokes[8][0], 0, 'cuatro casillas, ocho golpes');
+});
+
+test('una guitarra tocada a mano no da dos golpes iguales: cambia de grabación, y hacia arriba roza menos cuerdas', () => {
+  const two = { ...toyBank(), notes: () => ({ sr: SR, notes: [[60, sine(262, 0.05)], [62, sine(524, 0.05)], [70, sine(1000, 0.05)]] }) }, hits = (sound) => { const x = renderLoop({ id: 'h', row: 'melodia', kind: 'melody', sound, bars: 1, center: 60, exact: true, line: '1.1.1.1.1.1.1.1.' }, song, two, SR).channels[0]; return new Set(Array.from({ length: 8 }, (_, k) => pitch(x.subarray(k * 12000 + 300, k * 12000 + 1600)) > 380)).size; };
+  assert.equal(hits('espanola'), 2, 'siempre la misma grabación'); assert.equal(hits('piano'), 1, 'los demás no cambian');
+  const short = { ...toyBank(), notes: () => ({ sr: SR, notes: [48, 51, 54, 57, 60, 63, 66, 69, 72].map((n) => [n, sine(900, 0.004)]) }) }, x = renderLoop({ id: 'h', row: 'acordes', kind: 'chords', sound: 'espanola', color: 0, voices: 4, bars: 1, strum: 0.02, line: 'x.......x.......' }, song, short, SR).channels[0];
+  const strings = (from) => { let count = 0; for (let i = from, quiet = 999; i < from + 9000; i++) { if (Math.abs(x[i]) > 1e-3) { if (quiet > 200) count++; quiet = 0; } else quiet++; } return count; }; assert.equal(strings(0), 4, 'hacia abajo, todas'); assert.equal(strings(47000), 3, 'hacia arriba, las agudas');
 });
 
 test('hacer dos veces el mismo loop da exactamente lo mismo', () => {

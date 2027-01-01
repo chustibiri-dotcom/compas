@@ -1,7 +1,7 @@
 // Hip hop: bombo y caja al frente, muestras viejas y grave de verdad.
 const late = { caja: 8 };
 export default {
-  id: 'hiphop', name: 'Hip hop', song: { name: 'Azotea', bpm: 90, key: 0, mood: 'oscuro', swing: 0.16 },
+  id: 'hiphop', name: 'Hip hop', type: 'Clásico', about: 'Muestras viejas, bombo y caja al frente', song: { name: 'Azotea', bpm: 90, key: 0, mood: 'oscuro', swing: 0.16 },
   bateria: [
     { name: 'Clásica', kind: 'drums', kit: 'calle', late, parts: { bombo: 'X..x.....xx..... X..x......x..x..', caja: '....X.......X...', charles: 'x.x.x.x.x.x.x.x. x.x.x.x.x.x.x.xo' } },
     { name: 'Golpe seco', kind: 'drums', kit: 'calle', late, parts: { bombo: 'X.x.......x..x.. X.x....x..x.....', caja: '....X..o....X... ....X..o....X.oo', charles: 'xoxoxoxoxoxoxoxo', abierto: '......x......... ................' } },

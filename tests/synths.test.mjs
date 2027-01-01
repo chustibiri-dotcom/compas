@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SYNTHS, playSynth } from '../js/synths.js';
+import { filterLoop } from '../js/dsp.js';
 import { SR, hz, pitch, cents, peak, rms } from './helpers.mjs';
 
 const AT = { sub: 33, bajo808: 33, bajosinte: 36, acido: 40, bajolargo: 33, bajoroto: 33, bajogordo: 36 };
@@ -23,6 +24,11 @@ test('tocar más fuerte suena más fuerte', () => {
     const loud = playSynth(name, { freq: 220, seconds: 0.4, level: 1, sr: SR, seed: 1 }), soft = playSynth(name, { freq: 220, seconds: 0.4, level: 0.4, sr: SR, seed: 1 });
     assert.ok(rms(loud[0]) > rms(soft[0]) * 1.4, name);
   }
+});
+
+test('el cencerro afinado es un golpe de metal, no un pitido: brilla muy por encima de su nota y se apaga enseguida', () => {
+  const f = hz(72), [x] = playSynth('cencerro', { freq: f, seconds: 0.6, level: 0.9, sr: SR, seed: 2 }), shine = x.slice(); filterLoop([shine], 'highpass', 3 * f, 0.7, SR);
+  assert.ok(rms(shine.subarray(0, 2400)) > 0.6 * rms(x.subarray(0, 2400)), 'demasiado grave'); assert.ok(rms(x.subarray(0.17 * SR, 0.2 * SR)) < 0.15 * rms(x.subarray(0, 0.03 * SR)), 'se queda sonando');
 });
 
 test('la misma semilla da exactamente el mismo sonido', () => {

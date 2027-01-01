@@ -9,7 +9,7 @@ const text = (value, fallback, max = 60) => (typeof value === 'string' && value.
 const number = (value, min, max, fallback) => (Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback);
 const page = (value) => (typeof value === 'string' && /^https:\/\//.test(value) ? value : null);
 
-const LICENSES = { CC0: 'https://creativecommons.org/publicdomain/zero/1.0/', 'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/', 'Apache 2.0': 'https://www.apache.org/licenses/LICENSE-2.0' };
+const LICENSES = { CC0: 'https://creativecommons.org/publicdomain/zero/1.0/', 'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/', 'Apache 2.0': 'https://www.apache.org/licenses/LICENSE-2.0', MIT: 'https://opensource.org/license/mit' };
 /** El crédito de un sample de la casa: en el índice va corto, ['Título · Autor', licencia, enlace]. */
 export function houseCredit(short) {
   if (!short) return undefined;

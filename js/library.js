@@ -1,7 +1,7 @@
 // Todo lo que tiene la persona: sus temas, sus samples y lo que ha grabado. Se guarda solo y se puede deshacer.
 import { newSong, newId, cleanSong, audioOf } from './songs.js';
 import { cleanSound, houseCredit } from './samples.js';
-import { STYLES } from './loops/index.js';
+import { FAMILIES } from './loops/index.js';
 
 const STEPS_BACK = 60;
 
@@ -32,7 +32,7 @@ export function createLibrary({ store, catalog, wait = 500, clock = () => Date.n
   const list = () => [...songs.values()].sort((a, b) => (b.created ?? 0) - (a.created ?? 0)), current = () => songs.get(state.current);
   const born = () => Math.max(clock(), (list()[0]?.created ?? 0) + 1);
 
-  if (!songs.size) for (const { id } of STYLES.toReversed()) put({ ...newSong(id), created: born() });
+  if (!songs.size) for (const { id } of FAMILIES.toReversed()) put({ ...newSong(id), created: born() });
   if (!songs.has(state.current)) state.current = list()[0].id;
   function open(id) { if (!songs.has(id) || id === state.current) return current(); state.current = id; saveState(); return current(); }
 

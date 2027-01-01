@@ -1,11 +1,10 @@
 // Una frase hablada: en qué idioma, cómo se dice, con qué acento y con qué voz. Lo que se elige se recuerda.
 import { LANGUAGES, accentsFor, isEnglish, readHow, voiceIn, voicesFor, waysFor, writeHow } from '../voices.js';
-import { h, pick, press } from './dom.js';
+import { h, pick, press, reveal } from './dom.js';
 
 const last = { way: null, own: '' }, GROUPS = { Mujer: 'Voz de mujer', Hombre: 'Voz de hombre', Otras: 'Otras voces', Voces: 'Voces' };
 const chip = (name, on, onclick) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(on), onclick }, name);
 /** Si lo elegido queda fuera de la tira, se acerca. */
-const reveal = (strip) => { const on = strip.querySelector('[aria-pressed=true]'); if (on && on.offsetLeft + on.offsetWidth > strip.offsetLeft + strip.clientWidth) strip.scrollLeft = on.offsetLeft - strip.offsetLeft - 40; };
 
 /**
  * `onlanguage()`: ha cambiado el idioma, y con él los modelos que valen. `onchange()`: ha cambiado algo que puede cambiar el precio.

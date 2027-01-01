@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, access } from 'node:fs/promises';
 import { bankFrom, neededBy } from '../js/instruments.js';
-import { SOUNDS, KITS, PIECES, isSynth } from '../js/sounds.js';
+import { SOUNDS, KITS, PIECES, STAND_IN, piecesOf, isSynth } from '../js/sounds.js';
 
 const index = JSON.parse(await readFile(new URL('../instrumentos/indice.json', import.meta.url)));
 
@@ -13,6 +13,12 @@ test('todo sonido de la lista existe: o es de sinte o tiene su archivo', async (
 
 test('cada golpe del índice tiene nombre y sitio', () => {
   for (const kit of Object.values(index.baterias)) for (const piece of Object.keys(kit.piezas)) assert.ok(PIECES[piece], piece);
+});
+
+test('cada batería ofrece justo las piezas que tiene grabadas, y las que le faltan tienen quien las sustituya', () => {
+  for (const id of Object.keys(KITS)) { const own = index.baterias[id].piezas; for (const piece of piecesOf(id)) assert.ok(own[piece], `${id} ofrece ${piece} y no la tiene`); }
+  for (const piece of Object.keys(index.baterias.flamenco.piezas).filter((p) => p !== 'cajasuave')) assert.ok(piecesOf('flamenco').includes(piece), `flamenco tiene ${piece} y no la ofrece`);
+  for (const id of Object.keys(KITS).filter((id) => id !== 'percu')) for (const piece of piecesOf(id)) for (const other of Object.keys(KITS).filter((k) => k !== 'percu')) assert.ok(index.baterias[other].piezas[piece] || index.baterias[other].piezas[STAND_IN[piece]], `al pasar de ${id} a ${other} se calla ${piece}`);
 });
 
 test('el banco corta cada nota y cada golpe donde dice el índice', () => {

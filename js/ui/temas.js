@@ -1,11 +1,18 @@
 // Los temas guardados, las grabaciones y la entrada a los ajustes.
-import { STYLES } from '../loops/index.js';
+import { STYLES, FAMILIES } from '../loops/index.js';
 import { keyLabel } from '../theory.js';
 import { h, glyph, clock } from './dom.js';
 import { openSheet } from './sheet.js';
 import { toast } from './toast.js';
 
 const styleName = (id) => STYLES.find((s) => s.id === id)?.name ?? '';
+
+/** Un estilo con varios tipos: el botón los despliega debajo, y cada uno empieza su tema con un toque. */
+function withTypes(id, name, types, start) {
+  const list = h('div', { class: 'types', id: `tipos-${id}`, hidden: true }, types.map((t) => h('button', { type: 'button', onclick: () => start(t.id) }, h('strong', null, t.type), h('small', null, t.about), h('b', { 'aria-label': `tempo ${t.song.bpm}` }, String(t.song.bpm)))));
+  const key = h('button', { type: 'button', class: 'key', 'aria-expanded': 'false', 'aria-controls': list.id, onclick: () => { list.hidden = !list.hidden; key.setAttribute('aria-expanded', String(!list.hidden)); if (!list.hidden) key.scrollIntoView({ block: 'start', behavior: 'smooth' }); } }, h('span', null, name, h('small', null, `${types.length} tipos`)));
+  return [key, list];
+}
 
 export function openSongs(app) {
   const gear = h('button', { type: 'button', 'aria-label': 'Ajustes', onclick: () => { sheet.close(); app.settingsSheet(); } }, glyph('gear'));
@@ -40,7 +47,8 @@ export function openSongs(app) {
     list.replaceChildren(...library.songs().map(row)); const all = library.takes(); takesGroup.hidden = !all.length; takes.replaceChildren(...all.map(take));
   }
   const undoing = h('button', { type: 'button', class: 'key flat', onclick: () => { app.undo(); draw(); } }, glyph('undo'), 'Deshacer el último cambio');
-  const fresh = h('div', { class: 'styles' }, STYLES.map((s) => h('button', { type: 'button', class: 'key', onclick: () => { saveName(); library.create(s.id); app.songChanged(); sheet.close(); } }, s.name)));
+  const start = (style) => { saveName(); library.create(style); app.songChanged(); sheet.close(); };
+  const fresh = h('div', { class: 'styles' }, FAMILIES.flatMap(({ id, name, types }) => (types.length > 1 ? withTypes(id, name, types, start) : [h('button', { type: 'button', class: 'key', onclick: () => start(id) }, name)])));
   sheet.body.append(h('div', { class: 'field' }, h('span', null, 'Nombre de este tema'), input, undoing),
     h('section', { class: 'group' }, h('h3', null, 'Empezar uno nuevo'), fresh, h('p', { class: 'hint' }, 'Cada estilo trae sus loops, su tempo y sus samples. Luego se puede mezclar todo.')),
     h('section', { class: 'group' }, h('h3', null, 'Mis temas'), list), takesGroup);
